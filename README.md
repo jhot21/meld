@@ -15,6 +15,21 @@ Requires Android 12 (API 31) or later.
 
 ---
 
+## Contents
+
+- [What is Meld](#what-is-meld)
+- [Exclusivity Groups](#exclusivity-groups)
+- [Why Meld Instead of Just Tasker](#why-meld-instead-of-just-tasker)
+- [Installation](#installation)
+- [Permissions Setup](#permissions-setup)
+- [Usage from Tasker](#usage-from-tasker)
+- [Usage with ntfy](#usage-with-ntfy)
+- [Usage via Intent / ADB](#usage-via-intent--adb)
+- [Reading Meld's state from another app](#reading-melds-state-from-another-app)
+- [Building from Source](#building-from-source)
+
+---
+
 ## What is Meld
 
 Meld lets you define **modes** — named collections of device settings like volume, brightness, DND, dark mode, screen rotation, and more. You activate and deactivate modes individually; Meld figures out what settings to apply based on which modes are currently active and their priority order.
