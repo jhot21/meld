@@ -18,3 +18,4 @@ docs/specs/
 docs/plans/
 logcat.txt
 .task/
+.env.local.yaml
