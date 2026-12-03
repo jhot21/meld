@@ -1,12 +1,8 @@
 package me.jhot.meld.ui.modeList
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,11 +10,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -31,15 +25,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,15 +38,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import me.jhot.meld.data.model.ExclusivityGroup
-import me.jhot.meld.data.model.Mode
+import me.jhot.meld.ui.components.ExclusivityGroupsSection
+import me.jhot.meld.ui.components.PrioritySlider
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,6 +69,9 @@ fun ModeListScreen(navController: NavController) {
     val anyPermissionMissing by viewModel.anyPermissionMissing.collectAsState()
     val bannerDismissed by viewModel.bannerDismissed.collectAsState()
     val pendingDeleteMode by viewModel.pendingDeleteMode.collectAsState()
+    val priorityEdit by viewModel.priorityEdit.collectAsState()
+    val groupsEdit by viewModel.groupsEdit.collectAsState()
+    val allGroups by viewModel.allGroups.collectAsState()
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -92,6 +94,31 @@ fun ModeListScreen(navController: NavController) {
             dismissButton = {
                 TextButton(onClick = viewModel::cancelDelete) { Text("Cancel") }
             },
+        )
+    }
+
+    priorityEdit?.let { edit ->
+        AlertDialog(
+            onDismissRequest = viewModel::cancelPriority,
+            title = { Text(edit.modeName) },
+            text = { PrioritySlider(priority = edit.priority, onPriorityChange = viewModel::setDraftPriority) },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmPriority) { Text("Apply") }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::cancelPriority) { Text("Cancel") }
+            },
+        )
+    }
+
+    groupsEdit?.let { edit ->
+        GroupsSheet(
+            edit = edit,
+            allGroups = allGroups,
+            onToggle = viewModel::toggleDraftGroup,
+            onCreate = viewModel::createDraftGroup,
+            onApply = viewModel::applyGroups,
+            onCancel = viewModel::cancelGroups,
         )
     }
 
@@ -154,161 +181,138 @@ fun ModeListScreen(navController: NavController) {
                 }
             }
 
-            if (modes.isEmpty()) {
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "No modes yet — tap + to create your first mode.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                // Bottom padding lets the last row scroll clear of the FAB.
+                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 88.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (modes.isEmpty()) {
+                    item {
+                        Text(
+                            "No modes yet — tap + to create your first mode.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                        )
+                    }
+                }
+                itemsIndexed(modes, key = { _, item -> item.mode.id }) { index, item ->
+                    ModeListEntry(
+                        item = item,
+                        shape = groupedShape(first = index == 0, last = index == modes.lastIndex),
+                        onClick = { navController.navigate("modeEditor?modeId=${item.mode.id}") },
+                        onToggle = { viewModel.toggleActive(item.mode.id, item.isActive) },
+                        onDelete = { viewModel.requestDelete(item.mode) },
+                        onManageGroups = { viewModel.requestGroups(item) },
+                        onChangePriority = { viewModel.requestPriorityChange(item.mode) },
                     )
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(modes, key = { item -> item.mode.id }) { item ->
-                        ModeListRow(
-                            mode = item.mode,
-                            isActive = item.isActive,
-                            groups = item.groups,
-                            onToggle = { viewModel.toggleActive(item.mode.id, item.isActive) },
-                            onRequestDelete = { viewModel.requestDelete(item.mode) },
-                            onClick = { navController.navigate("modeEditor?modeId=${item.mode.id}") },
+                defaultMode?.let { mode ->
+                    item(key = mode.id) {
+                        ModeRow(
+                            title = mode.name,
+                            subtitle = "Always active",
+                            shape = groupedShape(first = true, last = true),
+                            onClick = { navController.navigate("modeEditor?modeId=${mode.id}") },
+                            // 14dp on top of the 2dp item spacing sets the Default row apart.
+                            modifier = Modifier.padding(top = if (modes.isEmpty()) 0.dp else 14.dp),
                         )
                     }
                 }
             }
-            defaultMode?.let { mode ->
-                HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
-                Text(
-                    "Default",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-                DefaultModeItem(
-                    mode = mode,
-                    onClick = { navController.navigate("modeEditor?modeId=${mode.id}") },
-                    modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp),
-                )
-            }
         }
     }
 }
 
+private fun groupedShape(first: Boolean, last: Boolean): Shape {
+    val outer = 20.dp
+    val inner = 4.dp
+    val top = if (first) outer else inner
+    val bottom = if (last) outer else inner
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
 @Composable
-private fun DefaultModeItem(
-    mode: Mode,
+private fun ModeListEntry(
+    item: ModeListItem,
+    shape: Shape,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Card(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp).fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column {
-                Text(mode.name, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Always active",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
-@Composable
-private fun ModeListRow(
-    mode: Mode,
-    isActive: Boolean,
-    groups: List<ExclusivityGroup>,
     onToggle: () -> Unit,
-    onRequestDelete: () -> Unit,
-    onClick: () -> Unit,
+    onDelete: () -> Unit,
+    onManageGroups: () -> Unit,
+    onChangePriority: () -> Unit,
 ) {
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            if (value == SwipeToDismissBoxValue.EndToStart) {
-                onRequestDelete()
-            }
-            false // always snap back — confirmation dialog handles actual deletion
-        },
-    )
-    SwipeToDismissBox(
-        state = dismissState,
-        enableDismissFromStartToEnd = false,
-        backgroundContent = {
-            Box(
-                modifier = Modifier.fillMaxSize()
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.error),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "Delete",
-                    tint = Color.White,
-                    modifier = Modifier.padding(end = 24.dp),
-                )
-            }
-        },
-    ) {
-        Card(
+    var menuOpen by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+
+    fun choose(action: () -> Unit) {
+        menuOpen = false
+        action()
+    }
+
+    Box {
+        ModeRow(
+            title = item.mode.name,
+            subtitle = "Priority ${item.mode.priority}",
+            shape = shape,
+            groups = item.groups,
+            checked = item.isActive,
+            onToggle = onToggle,
             onClick = onClick,
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = if (isActive)
-                    MaterialTheme.colorScheme.primaryContainer
-                else
-                    MaterialTheme.colorScheme.surface,
-            ),
+            onLongClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                menuOpen = true
+            },
+        )
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(text = { Text("Delete") }, onClick = { choose(onDelete) })
+            DropdownMenuItem(text = { Text("Manage exclusivity groups") }, onClick = { choose(onManageGroups) })
+            DropdownMenuItem(text = { Text("Change priority") }, onClick = { choose(onChangePriority) })
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GroupsSheet(
+    edit: GroupsEdit,
+    allGroups: List<ExclusivityGroup>,
+    onToggle: (Long) -> Unit,
+    onCreate: (String) -> Unit,
+    onApply: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onCancel,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            modifier = Modifier
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp),
         ) {
+            Text(edit.modeName, style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Exclusivity Groups",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            ExclusivityGroupsSection(
+                allGroups = allGroups,
+                selectedGroupIds = edit.selected,
+                onToggle = onToggle,
+                onCreate = onCreate,
+            )
             Row(
-                modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                horizontalArrangement = Arrangement.End,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(mode.name, style = MaterialTheme.typography.titleMedium)
-                    if (groups.isNotEmpty()) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            groups.forEach { group ->
-                                SuggestionChip(onClick = {}, label = { Text(group.name) })
-                            }
-                        }
-                    }
-                    Text(
-                        "Priority ${mode.priority}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Switch(
-                        checked = isActive,
-                        onCheckedChange = { onToggle() },
-                    )
-                    Text(
-                        if (isActive) "Active" else "Inactive",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                TextButton(onClick = onCancel) { Text("Cancel") }
+                TextButton(onClick = onApply) { Text("Apply") }
             }
         }
     }
