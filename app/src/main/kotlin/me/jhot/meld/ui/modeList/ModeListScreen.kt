@@ -114,7 +114,7 @@ fun ModeListScreen(navController: NavController) {
     groupsEdit?.let { edit ->
         GroupsSheet(
             edit = edit,
-            allGroups = allGroups,
+            allGroups = allGroups + edit.newGroups,
             onToggle = viewModel::toggleDraftGroup,
             onCreate = viewModel::createDraftGroup,
             onApply = viewModel::applyGroups,

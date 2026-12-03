@@ -2,6 +2,7 @@ package me.jhot.meld.ui.modeList
 
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -158,39 +159,68 @@ class ModeListViewModelEditTest {
     }
 
     @Test
-    fun createDraftGroup_selectsNewGroup() {
-        coEvery { repository.getOrCreateGroupByName("New") } returns 300L
+    fun createDraftGroup_selectsNewGroupWithoutWriting() {
         val vm = viewModel()
         vm.requestGroups(groupItem)
 
         vm.createDraftGroup("New")
 
-        assertEquals(setOf(100L, 300L), vm.groupsEdit.value?.selected)
+        val edit = vm.groupsEdit.value!!
+        assertEquals(listOf("New"), edit.newGroups.map { it.name })
+        assertEquals(setOf(100L, edit.newGroups[0].id), edit.selected)
+        coVerify(exactly = 0) { repository.getOrCreateGroupByName(any()) }
     }
 
     @Test
-    fun applyGroups_createdThenUnticked_stillSaves() {
+    fun createDraftGroup_existingName_selectsThatGroup() {
+        every { repository.getAllGroups() } returns flowOf(listOf(ExclusivityGroup(id = 200L, name = "Place")))
+        val vm = viewModel()
+        vm.requestGroups(groupItem)
+
+        vm.createDraftGroup("place")
+
+        assertEquals(setOf(100L, 200L), vm.groupsEdit.value?.selected)
+        assertEquals(emptyList<ExclusivityGroup>(), vm.groupsEdit.value?.newGroups)
+    }
+
+    @Test
+    fun applyGroups_createsNewGroupThenSaves() {
         coEvery { repository.getOrCreateGroupByName("New") } returns 300L
         val vm = viewModel()
         vm.requestGroups(groupItem)
         vm.createDraftGroup("New")
-        vm.toggleDraftGroup(300L)
 
         vm.applyGroups()
 
-        coVerify(exactly = 1) { repository.updateModeGroups(1L, listOf(100L)) }
+        coVerifyOrder {
+            repository.getOrCreateGroupByName("New")
+            repository.updateModeGroups(1L, listOf(100L, 300L))
+        }
     }
 
     @Test
-    fun cancelGroups_afterCreate_rewritesOriginal() {
-        coEvery { repository.getOrCreateGroupByName("New") } returns 300L
+    fun applyGroups_newGroupUnticked_isNeverCreated() {
+        val vm = viewModel()
+        vm.requestGroups(groupItem)
+        vm.createDraftGroup("New")
+        vm.toggleDraftGroup(vm.groupsEdit.value!!.newGroups[0].id)
+
+        vm.applyGroups()
+
+        coVerify(exactly = 0) { repository.getOrCreateGroupByName(any()) }
+        coVerify(exactly = 0) { repository.updateModeGroups(any(), any()) }
+    }
+
+    @Test
+    fun cancelGroups_afterCreate_writesNothing() {
         val vm = viewModel()
         vm.requestGroups(groupItem)
         vm.createDraftGroup("New")
 
         vm.cancelGroups()
 
-        coVerify(exactly = 1) { repository.updateModeGroups(1L, listOf(100L)) }
+        coVerify(exactly = 0) { repository.getOrCreateGroupByName(any()) }
+        coVerify(exactly = 0) { repository.updateModeGroups(any(), any()) }
     }
 
     @Test

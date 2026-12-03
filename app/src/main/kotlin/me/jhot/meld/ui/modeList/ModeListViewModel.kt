@@ -30,7 +30,8 @@ data class GroupsEdit(
     val modeName: String,
     val selected: Set<Long>,
     val original: Set<Long>,
-    val createdGroup: Boolean = false,
+    /** Typed in the sheet and not in the database until Apply; their ids are negative placeholders. */
+    val newGroups: List<ExclusivityGroup> = emptyList(),
 )
 
 class ModeListViewModel(
@@ -125,11 +126,14 @@ class ModeListViewModel(
     }
 
     fun createDraftGroup(name: String) {
-        val modeId = _groupsEdit.value?.modeId ?: return
-        viewModelScope.launch {
-            val groupId = repository.getOrCreateGroupByName(name)
-            _groupsEdit.update { edit ->
-                if (edit?.modeId == modeId) edit.copy(selected = edit.selected + groupId, createdGroup = true) else edit
+        _groupsEdit.update { edit ->
+            if (edit == null) return@update null
+            val existing = (allGroups.value + edit.newGroups).firstOrNull { it.name.equals(name, ignoreCase = true) }
+            if (existing != null) {
+                edit.copy(selected = edit.selected + existing.id)
+            } else {
+                val draft = ExclusivityGroup(id = -(edit.newGroups.size + 1L), name = name)
+                edit.copy(selected = edit.selected + draft.id, newGroups = edit.newGroups + draft)
             }
         }
     }
@@ -137,20 +141,17 @@ class ModeListViewModel(
     fun applyGroups() {
         val edit = _groupsEdit.value ?: return
         _groupsEdit.value = null
-        if (edit.selected != edit.original || edit.createdGroup) saveGroups(edit.modeId, edit.selected)
+        if (edit.selected == edit.original || repository.getModeByIdNow(edit.modeId) == null) return
+        viewModelScope.launch {
+            val newNames = edit.newGroups.associate { it.id to it.name }
+            val groupIds = edit.selected.map { id ->
+                newNames[id]?.let { repository.getOrCreateGroupByName(it) } ?: id
+            }
+            repository.updateModeGroups(edit.modeId, groupIds)
+        }
     }
 
-    fun cancelGroups() {
-        val edit = _groupsEdit.value ?: return
-        _groupsEdit.value = null
-        // A created group is already in the database; rewriting the memberships drops it again.
-        if (edit.createdGroup) saveGroups(edit.modeId, edit.original)
-    }
-
-    private fun saveGroups(modeId: Long, groupIds: Set<Long>) {
-        if (repository.getModeByIdNow(modeId) == null) return
-        viewModelScope.launch { repository.updateModeGroups(modeId, groupIds.toList()) }
-    }
+    fun cancelGroups() { _groupsEdit.value = null }
 
     fun dismissBanner() { _bannerDismissed.value = true }
 
