@@ -288,27 +288,24 @@ private fun GroupsSheet(
         onDismissRequest = onCancel,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        Column(
-            modifier = Modifier
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp),
-        ) {
-            Text(edit.modeName, style = MaterialTheme.typography.titleLarge)
-            Text(
-                "Exclusivity Groups",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            ExclusivityGroupsSection(
-                allGroups = allGroups,
-                selectedGroupIds = edit.selected,
-                onToggle = onToggle,
-                onCreate = onCreate,
-            )
+        Column(modifier = Modifier.imePadding().padding(horizontal = 16.dp)) {
+            // Only this part scrolls, so Cancel and Apply stay on screen however many groups there are.
+            Column(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                Text(edit.modeName, style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "Exclusivity Groups",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ExclusivityGroupsSection(
+                    allGroups = allGroups,
+                    selectedGroupIds = edit.selected,
+                    onToggle = onToggle,
+                    onCreate = onCreate,
+                )
+            }
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
                 horizontalArrangement = Arrangement.End,
             ) {
                 TextButton(onClick = onCancel) { Text("Cancel") }
