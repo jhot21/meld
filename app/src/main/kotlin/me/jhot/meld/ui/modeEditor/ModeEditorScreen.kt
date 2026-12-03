@@ -177,7 +177,7 @@ fun ModeEditorScreen(modeId: Long?, navController: NavController) {
                 }
             }
 
-            HorizontalDivider()
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
             // ---- Audio ----------------------------------------------------------
             SettingsSection(title = "Audio") {
@@ -232,7 +232,7 @@ fun ModeEditorScreen(modeId: Long?, navController: NavController) {
                 )
             }
 
-            HorizontalDivider()
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
             // ---- Display --------------------------------------------------------
             SettingsSection(title = "Display") {
@@ -357,7 +357,7 @@ fun ModeEditorScreen(modeId: Long?, navController: NavController) {
                 }
             }
 
-            HorizontalDivider()
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
             // ---- System ---------------------------------------------------------
             SettingsSection(title = "System") {
