@@ -25,6 +25,14 @@ data class ModeListItem(val mode: Mode, val isActive: Boolean, val groups: List<
 
 data class PriorityEdit(val modeId: Long, val modeName: String, val priority: Int)
 
+data class GroupsEdit(
+    val modeId: Long,
+    val modeName: String,
+    val selected: Set<Long>,
+    val original: Set<Long>,
+    val createdGroup: Boolean = false,
+)
+
 class ModeListViewModel(
     private val repository: ModeRepository,
     private val permissionChecker: PermissionChecker,
@@ -40,6 +48,9 @@ class ModeListViewModel(
                     ModeListItem(mode, isActive, groups)
                 }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val allGroups: StateFlow<List<ExclusivityGroup>> =
+        repository.getAllGroups().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val defaultMode: StateFlow<Mode?> =
         repository.modesWithActiveState
@@ -97,6 +108,48 @@ class ModeListViewModel(
         viewModelScope.launch {
             repository.updateMode(current.copy(priority = edit.priority, updatedAt = System.currentTimeMillis()))
         }
+    }
+
+    private val _groupsEdit = MutableStateFlow<GroupsEdit?>(null)
+    val groupsEdit: StateFlow<GroupsEdit?> = _groupsEdit.asStateFlow()
+
+    fun requestGroups(item: ModeListItem) {
+        val ids = item.groups.map { it.id }.toSet()
+        _groupsEdit.value = GroupsEdit(item.mode.id, item.mode.name, selected = ids, original = ids)
+    }
+
+    fun toggleDraftGroup(groupId: Long) {
+        _groupsEdit.update { edit ->
+            edit?.copy(selected = if (groupId in edit.selected) edit.selected - groupId else edit.selected + groupId)
+        }
+    }
+
+    fun createDraftGroup(name: String) {
+        val modeId = _groupsEdit.value?.modeId ?: return
+        viewModelScope.launch {
+            val groupId = repository.getOrCreateGroupByName(name)
+            _groupsEdit.update { edit ->
+                if (edit?.modeId == modeId) edit.copy(selected = edit.selected + groupId, createdGroup = true) else edit
+            }
+        }
+    }
+
+    fun applyGroups() {
+        val edit = _groupsEdit.value ?: return
+        _groupsEdit.value = null
+        if (edit.selected != edit.original || edit.createdGroup) saveGroups(edit.modeId, edit.selected)
+    }
+
+    fun cancelGroups() {
+        val edit = _groupsEdit.value ?: return
+        _groupsEdit.value = null
+        // A created group is already in the database; rewriting the memberships drops it again.
+        if (edit.createdGroup) saveGroups(edit.modeId, edit.original)
+    }
+
+    private fun saveGroups(modeId: Long, groupIds: Set<Long>) {
+        if (repository.getModeByIdNow(modeId) == null) return
+        viewModelScope.launch { repository.updateModeGroups(modeId, groupIds.toList()) }
     }
 
     fun dismissBanner() { _bannerDismissed.value = true }

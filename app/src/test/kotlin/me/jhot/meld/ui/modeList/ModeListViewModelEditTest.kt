@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import me.jhot.meld.data.model.ExclusivityGroup
 import me.jhot.meld.data.model.Mode
 import me.jhot.meld.data.model.ModeSettings
 import me.jhot.meld.service.ModeRepository
@@ -107,5 +108,100 @@ class ModeListViewModelEditTest {
         vm.confirmPriority()
 
         coVerify(exactly = 0) { repository.updateMode(any()) }
+    }
+
+    private val groupItem = ModeListItem(mode, true, listOf(ExclusivityGroup(id = 100L, name = "Context")))
+
+    @Test
+    fun requestGroups_startsWithModesCurrentGroups() {
+        val vm = viewModel()
+        vm.requestGroups(groupItem)
+
+        assertEquals(setOf(100L), vm.groupsEdit.value?.selected)
+        assertEquals(setOf(100L), vm.groupsEdit.value?.original)
+    }
+
+    @Test
+    fun applyGroups_savesNewSelection() {
+        val vm = viewModel()
+        vm.requestGroups(groupItem)
+        vm.toggleDraftGroup(100L)
+        vm.toggleDraftGroup(200L)
+        coVerify(exactly = 0) { repository.updateModeGroups(any(), any()) }
+
+        vm.applyGroups()
+
+        coVerify(exactly = 1) { repository.updateModeGroups(1L, listOf(200L)) }
+        assertNull(vm.groupsEdit.value)
+    }
+
+    @Test
+    fun applyGroups_unchanged_savesNothing() {
+        val vm = viewModel()
+        vm.requestGroups(groupItem)
+
+        vm.applyGroups()
+
+        coVerify(exactly = 0) { repository.updateModeGroups(any(), any()) }
+    }
+
+    @Test
+    fun cancelGroups_savesNothing() {
+        val vm = viewModel()
+        vm.requestGroups(groupItem)
+        vm.toggleDraftGroup(200L)
+
+        vm.cancelGroups()
+
+        assertNull(vm.groupsEdit.value)
+        coVerify(exactly = 0) { repository.updateModeGroups(any(), any()) }
+    }
+
+    @Test
+    fun createDraftGroup_selectsNewGroup() {
+        coEvery { repository.getOrCreateGroupByName("New") } returns 300L
+        val vm = viewModel()
+        vm.requestGroups(groupItem)
+
+        vm.createDraftGroup("New")
+
+        assertEquals(setOf(100L, 300L), vm.groupsEdit.value?.selected)
+    }
+
+    @Test
+    fun applyGroups_createdThenUnticked_stillSaves() {
+        coEvery { repository.getOrCreateGroupByName("New") } returns 300L
+        val vm = viewModel()
+        vm.requestGroups(groupItem)
+        vm.createDraftGroup("New")
+        vm.toggleDraftGroup(300L)
+
+        vm.applyGroups()
+
+        coVerify(exactly = 1) { repository.updateModeGroups(1L, listOf(100L)) }
+    }
+
+    @Test
+    fun cancelGroups_afterCreate_rewritesOriginal() {
+        coEvery { repository.getOrCreateGroupByName("New") } returns 300L
+        val vm = viewModel()
+        vm.requestGroups(groupItem)
+        vm.createDraftGroup("New")
+
+        vm.cancelGroups()
+
+        coVerify(exactly = 1) { repository.updateModeGroups(1L, listOf(100L)) }
+    }
+
+    @Test
+    fun applyGroups_modeGone_savesNothing() {
+        every { repository.getModeByIdNow(1L) } returns null
+        val vm = viewModel()
+        vm.requestGroups(groupItem)
+        vm.toggleDraftGroup(200L)
+
+        vm.applyGroups()
+
+        coVerify(exactly = 0) { repository.updateModeGroups(any(), any()) }
     }
 }
