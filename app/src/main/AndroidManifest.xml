@@ -121,30 +121,25 @@
             </intent-filter>
         </activity>
 
+        <!-- Tasker lists a plugin under Event only if its config activity answers ACTION_EDIT_EVENT;
+             EDIT_CONDITION puts it under State. -->
         <!-- Event: Mode Activated -->
-        <!-- Event plugins use EDIT_CONDITION / PLUGIN_CONDITION, not EDIT_SETTING / PLUGIN_SETTING.
-             The twofortyfouram/joaomgcd plugin SDK has no separate EDIT_EVENT intent — events and
-             state conditions share the same manifest category. Tasker distinguishes them at runtime
-             via the TaskerPluginRunnerConditionEvent.isEvent flag on the runner class. -->
         <activity
             android:name=".tasker.ModeActivatedActivity"
             android:exported="true"
             android:label="@string/tasker_event_mode_activated">
             <intent-filter>
-                <action android:name="com.twofortyfouram.locale.intent.action.EDIT_CONDITION" />
-                <category android:name="com.twofortyfouram.locale.intent.category.PLUGIN_CONDITION" />
+                <action android:name="net.dinglisch.android.tasker.ACTION_EDIT_EVENT" />
             </intent-filter>
         </activity>
 
         <!-- Event: Mode Deactivated -->
-        <!-- See comment on ModeActivatedActivity above — same reasoning applies. -->
         <activity
             android:name=".tasker.ModeDeactivatedActivity"
             android:exported="true"
             android:label="@string/tasker_event_mode_deactivated">
             <intent-filter>
-                <action android:name="com.twofortyfouram.locale.intent.action.EDIT_CONDITION" />
-                <category android:name="com.twofortyfouram.locale.intent.category.PLUGIN_CONDITION" />
+                <action android:name="net.dinglisch.android.tasker.ACTION_EDIT_EVENT" />
             </intent-filter>
         </activity>
         <!-- The Tasker library's IntentServiceCondition and IntentServiceAction start as foreground
