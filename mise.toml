@@ -1,6 +1,10 @@
 [env]
 ANDROID_HOME = "~/Library/Android/sdk"
 TASK_X_REMOTE_TASKFILES = "1"
+# Release signing. The alias and passwords live in the git-ignored .env.local.yaml
+# (plain or sops-encrypted); without them the release build is unsigned.
+KEYSTORE_PATH = "{{config_root}}/meld-release-key.jks"
+_.file = { path = ".env.local.yaml", redact = true }
 
 [tools]
 task = "latest"
