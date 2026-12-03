@@ -62,6 +62,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import me.jhot.meld.service.ImportResult
+import me.jhot.meld.ui.navigation.MeldBottomBar
+import me.jhot.meld.ui.navigation.Tab
 
 private const val ADB_COMMAND =
     "adb shell pm grant me.jhot.meld android.permission.WRITE_SECURE_SETTINGS"
@@ -153,15 +155,9 @@ fun GlobalSettingsScreen(navController: NavController) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Settings") },
-                navigationIcon = {
-                    TextButton(onClick = { navController.popBackStack() }) {
-                        Text("Back")
-                    }
-                },
-            )
+            TopAppBar(title = { Text("Settings") })
         },
+        bottomBar = { MeldBottomBar(navController, Tab.SETTINGS) },
     ) { innerPadding ->
         Column(
             modifier = Modifier

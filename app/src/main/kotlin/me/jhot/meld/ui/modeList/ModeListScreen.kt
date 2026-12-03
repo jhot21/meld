@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -58,6 +57,9 @@ import androidx.navigation.NavController
 import me.jhot.meld.data.model.ExclusivityGroup
 import me.jhot.meld.ui.components.ExclusivityGroupsSection
 import me.jhot.meld.ui.components.PrioritySlider
+import me.jhot.meld.ui.navigation.MeldBottomBar
+import me.jhot.meld.ui.navigation.Tab
+import me.jhot.meld.ui.navigation.navigateToTab
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,31 +124,9 @@ fun ModeListScreen(navController: NavController) {
         )
     }
 
-    var menuExpanded by remember { mutableStateOf(false) }
-
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Meld") },
-                actions = {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "Menu")
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Settings") },
-                            onClick = {
-                                menuExpanded = false
-                                navController.navigate("globalSettings")
-                            },
-                        )
-                    }
-                },
-            )
-        },
+        topBar = { TopAppBar(title = { Text("Meld") }) },
+        bottomBar = { MeldBottomBar(navController, Tab.MODES) },
         floatingActionButton = {
             FloatingActionButton(onClick = { navController.navigate("modeEditor") }) {
                 Icon(Icons.Default.Add, contentDescription = "Create mode")
@@ -171,7 +151,7 @@ fun ModeListScreen(navController: NavController) {
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = { navController.navigate("globalSettings") }) {
+                        TextButton(onClick = { navController.navigateToTab(Tab.SETTINGS) }) {
                             Text("Fix")
                         }
                         IconButton(onClick = viewModel::dismissBanner) {
