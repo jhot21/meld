@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/** Outcome of [ModeRepository.toggleMode]: the mode's name and the state it ended up in. */
+data class ToggleResult(val name: String, val active: Boolean)
+
 class ModeRepository(
     private val modeDao: ModeDao,
     private val activeModeDao: ActiveModeDao,
@@ -27,7 +30,7 @@ class ModeRepository(
     private val notifier: ModesChangedNotifier = ModesChangedNotifier.None,
 ) {
 
-    private val applyLock = Mutex()
+    private val lock = Mutex()
 
     /** Effective mode names last handed to [notifier]; null until the first resolve in this process. */
     private var lastSent: List<String>? = null
@@ -40,25 +43,42 @@ class ModeRepository(
     fun getModeByIdNow(id: Long): Mode? =
         modesWithActiveState.value.firstOrNull { (mode, _) -> mode.id == id }?.first
 
-    suspend fun addToContext(modeName: String) {
-        val mode = modeDao.getByName(modeName) ?: return
+    suspend fun addToContext(modeName: String) = lock.withLock {
+        val mode = modeDao.getByName(modeName) ?: return@withLock
         activeModeDao.insert(ActiveMode(modeId = mode.id))
-        resolveAndApply()
+        resolveAndApplyLocked()
     }
 
-    suspend fun removeFromContext(modeName: String) {
-        val mode = modeDao.getByName(modeName) ?: return
+    suspend fun removeFromContext(modeName: String) = lock.withLock {
+        val mode = modeDao.getByName(modeName) ?: return@withLock
         activeModeDao.deleteByModeId(mode.id)
-        resolveAndApply()
+        resolveAndApplyLocked()
     }
 
-    suspend fun setModeActive(modeId: Long, active: Boolean) {
+    suspend fun setModeActive(modeId: Long, active: Boolean) = lock.withLock {
         if (active) {
             activeModeDao.insert(ActiveMode(modeId = modeId))
         } else {
             activeModeDao.deleteByModeId(modeId)
         }
-        resolveAndApply()
+        resolveAndApplyLocked()
+    }
+
+    /**
+     * Flips [modeId] in one critical section and returns its new state, or null for an unknown or
+     * Default mode. Concurrent toggles serialize, so each one sees the previous one's write.
+     */
+    suspend fun toggleMode(modeId: Long): ToggleResult? = lock.withLock {
+        val mode = modeDao.getById(modeId) ?: return@withLock null
+        if (mode.isDefault) return@withLock null
+        val active = modeId in activeModeDao.getActiveModeIds().first()
+        if (active) {
+            activeModeDao.deleteByModeId(modeId)
+        } else {
+            activeModeDao.insert(ActiveMode(modeId = modeId))
+        }
+        resolveAndApplyLocked()
+        ToggleResult(name = mode.name, active = !active)
     }
 
     private class Snapshot(val allModes: List<Mode>, val effective: List<Mode>)
@@ -73,7 +93,11 @@ class ModeRepository(
         return Snapshot(allModes, ModeResolver.effectiveModes(allModes, activeIds, modeGroupIds))
     }
 
-    suspend fun resolveAndApply() = applyLock.withLock {
+    suspend fun resolveAndApply() = lock.withLock {
+        resolveAndApplyLocked()
+    }
+
+    private suspend fun resolveAndApplyLocked() {
         val snapshot = loadSnapshot()
         settingsApplier.apply(ModeResolver.settingsFor(snapshot.allModes, snapshot.effective))
         // Notify only after settings applied, inside the lock, so broadcasts stay ordered with
@@ -104,11 +128,11 @@ class ModeRepository(
         resolveAndApply()
     }
 
-    suspend fun deleteMode(mode: Mode) {
+    suspend fun deleteMode(mode: Mode) = lock.withLock {
         activeModeDao.deleteByModeId(mode.id)
         exclusivityGroupDao.setModeGroups(mode.id, emptyList())
         modeDao.deleteSafe(mode)
-        resolveAndApply()
+        resolveAndApplyLocked()
     }
 
     fun getAllModes(): Flow<List<Mode>> = modeDao.getAll()
@@ -132,7 +156,7 @@ class ModeRepository(
         resolveAndApply()
     }
 
-    suspend fun importModes(modes: List<Mode>, modeGroupNames: Map<String, List<String>> = emptyMap()) {
+    suspend fun importModes(modes: List<Mode>, modeGroupNames: Map<String, List<String>> = emptyMap()) = lock.withLock {
         modeDao.replaceByName(modes)
         for (mode in modes) {
             val importedMode = modeDao.getByName(mode.name) ?: continue
@@ -141,6 +165,6 @@ class ModeRepository(
         }
         exclusivityGroupDao.deleteOrphanedCrossRefs()
         exclusivityGroupDao.deleteGroupsWithNoMembers()
-        resolveAndApply()
+        resolveAndApplyLocked()
     }
 }
