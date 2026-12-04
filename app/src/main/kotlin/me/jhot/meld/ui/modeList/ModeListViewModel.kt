@@ -12,6 +12,7 @@ import me.jhot.meld.data.model.Mode
 import me.jhot.meld.service.ModeRepository
 import me.jhot.meld.service.PermissionChecker
 import me.jhot.meld.shortcut.AndroidShortcutGateway
+import me.jhot.meld.shortcut.wantsShortcut
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -62,7 +63,7 @@ class ModeListViewModel(
 
     val shortcutSlotsFull: StateFlow<Boolean> =
         repository.modesWithActiveState
-            .map { list -> list.count { (mode, _) -> mode.showAsShortcut && !mode.isDefault } >= maxShortcuts }
+            .map { list -> list.count { (mode, _) -> mode.wantsShortcut } >= maxShortcuts }
             .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private val _anyPermissionMissing = MutableStateFlow(false)

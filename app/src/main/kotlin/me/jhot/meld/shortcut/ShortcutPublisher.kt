@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
@@ -46,21 +47,23 @@ class ShortcutPublisher(
     private var job: Job? = null
 
     fun start() {
-        if (job != null) return
+        if (job?.isActive == true) return
         job = scope.launch(dispatcher) {
             modes
                 .map { list -> list.map { it.toSnapshot() } }
                 .distinctUntilChanged()
                 .combine(refreshCount) { snapshots, _ -> snapshots }
                 .conflate()
+                // A database that fails to open must not take the process down from here.
+                .catch { e -> Log.w(TAG, "Reading modes failed; will retry on refresh", e) }
                 .collect { snapshots -> publish(snapshots) }
         }
     }
 
     /** Republishes the current modes, for example when Meld returns to the foreground. */
     fun refresh() {
-        if (job == null) return
-        refreshCount.update { it + 1 }
+        val current = job ?: return
+        if (current.isActive) refreshCount.update { it + 1 } else start()
     }
 
     private fun publish(snapshots: List<ModeSnapshot>) {

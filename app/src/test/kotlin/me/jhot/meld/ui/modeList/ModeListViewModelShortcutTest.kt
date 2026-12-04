@@ -77,6 +77,14 @@ class ModeListViewModelShortcutTest {
     }
 
     @Test
+    fun shortcutSlotsFull_ignoresBlankNamedModeThatIsNeverPublished() {
+        modesFlow.value = listOf(mode(1, showAsShortcut = true).copy(name = " ") to false)
+        val vm = viewModel(maxShortcuts = 1)
+
+        assertFalse(vm.shortcutSlotsFull.value)
+    }
+
+    @Test
     fun setShowAsShortcut_selectWhileFull_savesNothing() {
         val selected = mode(1, showAsShortcut = true)
         val unselected = mode(2)

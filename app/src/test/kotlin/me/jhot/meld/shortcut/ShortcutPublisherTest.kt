@@ -3,6 +3,7 @@ package me.jhot.meld.shortcut
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -202,5 +203,25 @@ class ShortcutPublisherTest {
         advanceUntilIdle()
 
         assertEquals(listOf(2L), gateway.updateCalls.single().map { it.id })
+    }
+
+    @Test
+    fun modeFlowFailure_isContainedAndRefreshRetries() = runTest {
+        val gateway = FakeShortcutGateway()
+        var collections = 0
+        val modes = flow {
+            if (collections++ == 0) throw IllegalStateException("database failed to open")
+            emit(listOf(mode(1, "Focus")))
+        }
+        val publisher = publisher(modes, gateway)
+
+        publisher.start()
+        advanceUntilIdle()
+        assertTrue(gateway.setDynamicCalls.isEmpty())
+
+        publisher.refresh()
+        advanceUntilIdle()
+
+        assertEquals(1, gateway.setDynamicCalls.size)
     }
 }

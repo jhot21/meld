@@ -28,10 +28,13 @@ data class ShortcutPlan(
     val disable: List<String>,
 )
 
+/** Whether this mode takes a shortcut slot; the menu's cap and the publisher must agree. */
+val Mode.wantsShortcut: Boolean get() = showAsShortcut && !isDefault && name.isNotBlank()
+
 fun planShortcuts(modes: List<Mode>, existingIds: Set<String>, cap: Int): ShortcutPlan {
     val order = compareByDescending<Mode> { it.priority }.thenBy { it.name }
     val dynamic = modes
-        .filter { it.showAsShortcut && !it.isDefault && it.name.isNotBlank() }
+        .filter { it.wantsShortcut }
         .sortedWith(order)
         .take(cap.coerceAtLeast(0))
 
