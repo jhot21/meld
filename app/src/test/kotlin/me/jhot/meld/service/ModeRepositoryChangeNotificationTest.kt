@@ -126,12 +126,19 @@ class ModeRepositoryChangeNotificationTest {
 
     @Test
     fun importThatChangesEffectiveSetNotifies() = runTest {
-        store.addMode("A", 10)
+        val a = store.addMode("A", 10)
+        val b = store.addMode("B", 20)
+        val g = store.addGroup("g")
+        store.join(a, g)
+        store.join(b, g)
         val repo = repo()
         repo.addToContext("A")
-        // REPLACE gives the imported "A" a new id, so the active row goes stale.
+        repo.addToContext("B")
+        // B wins the group once both are active, so only it is effective.
+        assertEquals(listOf(listOf("A"), listOf("B")), sent)
+        // Importing A without its group clears its membership, so both become effective.
         repo.importModes(listOf(Mode(name = "A", priority = 10)))
-        assertEquals(listOf(listOf("A"), emptyList()), sent)
+        assertEquals(listOf(listOf("A"), listOf("B"), listOf("A", "B")), sent)
     }
 
     @Test

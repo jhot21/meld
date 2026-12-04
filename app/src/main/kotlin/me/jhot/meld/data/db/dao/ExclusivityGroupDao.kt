@@ -50,6 +50,9 @@ interface ExclusivityGroupDao {
     @Query("DELETE FROM exclusivity_groups WHERE id NOT IN (SELECT DISTINCT groupId FROM mode_exclusivity_group_cross_ref)")
     suspend fun deleteGroupsWithNoMembers()
 
+    @Query("DELETE FROM mode_exclusivity_group_cross_ref WHERE modeId NOT IN (SELECT id FROM modes)")
+    suspend fun deleteOrphanedCrossRefs()
+
     @Transaction
     suspend fun setModeGroups(modeId: Long, groupIds: List<Long>) {
         deleteCrossRefsForMode(modeId)

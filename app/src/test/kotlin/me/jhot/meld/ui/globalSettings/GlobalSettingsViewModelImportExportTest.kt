@@ -171,6 +171,87 @@ class GlobalSettingsViewModelImportExportTest {
     }
 
     @Test
+    fun onImportConfirmed_nullShortcutFlag_inheritsExistingModeValue() = runTest {
+        val importedModes = listOf(ModeExport("Work", isDefault = false, priority = 50, settings = ModeSettings()))
+        val svc = mockk<ImportExportService> {
+            coEvery { parseImport(any()) } returns ImportResult.Ready(importedModes)
+        }
+        val repo = mockk<ModeRepository>(relaxed = true) {
+            every { getAllModes() } returns flowOf(
+                listOf(Mode(id = 1, name = "Work", priority = 40, showAsShortcut = true))
+            )
+        }
+        val vm = viewModel(importExportService = svc, modeRepository = repo)
+
+        vm.onImportFilePicked(mockk<Uri>())
+        vm.onImportConfirmed()
+
+        coVerify { repo.importModes(match { it.single().showAsShortcut }, any()) }
+    }
+
+    @Test
+    fun onImportConfirmed_falseShortcutFlag_overridesExistingTrue() = runTest {
+        val importedModes = listOf(
+            ModeExport("Work", isDefault = false, priority = 50, settings = ModeSettings(), showAsShortcut = false)
+        )
+        val svc = mockk<ImportExportService> {
+            coEvery { parseImport(any()) } returns ImportResult.Ready(importedModes)
+        }
+        val repo = mockk<ModeRepository>(relaxed = true) {
+            every { getAllModes() } returns flowOf(
+                listOf(Mode(id = 1, name = "Work", priority = 40, showAsShortcut = true))
+            )
+        }
+        val vm = viewModel(importExportService = svc, modeRepository = repo)
+
+        vm.onImportFilePicked(mockk<Uri>())
+        vm.onImportConfirmed()
+
+        coVerify { repo.importModes(match { !it.single().showAsShortcut }, any()) }
+    }
+
+    @Test
+    fun onImportConfirmed_nullShortcutFlag_newMode_isFalse() = runTest {
+        val importedModes = listOf(ModeExport("Work", isDefault = false, priority = 50, settings = ModeSettings()))
+        val svc = mockk<ImportExportService> {
+            coEvery { parseImport(any()) } returns ImportResult.Ready(importedModes)
+        }
+        val repo = mockk<ModeRepository>(relaxed = true) {
+            every { getAllModes() } returns flowOf(emptyList())
+        }
+        val vm = viewModel(importExportService = svc, modeRepository = repo)
+
+        vm.onImportFilePicked(mockk<Uri>())
+        vm.onImportConfirmed()
+
+        coVerify { repo.importModes(match { !it.single().showAsShortcut }, any()) }
+    }
+
+    @Test
+    fun onImportConfirmed_defaultMode_withTrueShortcutFlag_isFalse() = runTest {
+        val importedModes = listOf(
+            ModeExport("Default", isDefault = true, priority = 0, settings = ModeSettings(), showAsShortcut = true)
+        )
+        val svc = mockk<ImportExportService> {
+            coEvery { parseImport(any()) } returns ImportResult.Ready(importedModes)
+        }
+        val repo = mockk<ModeRepository>(relaxed = true) {
+            every { getAllModes() } returns flowOf(emptyList())
+        }
+        val vm = viewModel(importExportService = svc, modeRepository = repo)
+
+        vm.onImportFilePicked(mockk<Uri>())
+        vm.onImportConfirmed()
+
+        coVerify {
+            repo.importModes(
+                match { it.single().isDefault && !it.single().showAsShortcut },
+                any(),
+            )
+        }
+    }
+
+    @Test
     fun onImportCancelled_clearsResult() = runTest {
         val svc = mockk<ImportExportService> {
             coEvery { parseImport(any()) } returns ImportResult.MalformedJson

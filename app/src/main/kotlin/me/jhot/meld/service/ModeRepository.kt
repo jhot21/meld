@@ -135,11 +135,12 @@ class ModeRepository(
     suspend fun importModes(modes: List<Mode>, modeGroupNames: Map<String, List<String>> = emptyMap()) {
         modeDao.replaceByName(modes)
         for (mode in modes) {
-            val groupNames = modeGroupNames[mode.name] ?: continue
-            val insertedMode = modeDao.getByName(mode.name) ?: continue
-            val groupIds = groupNames.map { exclusivityGroupDao.getOrCreateGroupByName(it) }
-            exclusivityGroupDao.setModeGroups(insertedMode.id, groupIds)
+            val importedMode = modeDao.getByName(mode.name) ?: continue
+            val groupIds = modeGroupNames[mode.name].orEmpty().map { exclusivityGroupDao.getOrCreateGroupByName(it) }
+            exclusivityGroupDao.setModeGroups(importedMode.id, groupIds)
         }
+        exclusivityGroupDao.deleteOrphanedCrossRefs()
+        exclusivityGroupDao.deleteGroupsWithNoMembers()
         resolveAndApply()
     }
 }

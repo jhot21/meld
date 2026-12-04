@@ -175,8 +175,17 @@ class GlobalSettingsViewModel(
     }
 
     private suspend fun finishImport(modes: List<ModeExport>, groupNames: Map<String, List<String>>) {
+        val existingModes = modeRepository.getAllModes().first()
         val modeEntities = modes.map { export ->
-            Mode(name = export.name, isDefault = export.isDefault, priority = export.priority, settings = export.settings)
+            val existing = existingModes.find { it.name == export.name }
+            Mode(
+                name = export.name,
+                isDefault = export.isDefault,
+                priority = export.priority,
+                settings = export.settings,
+                showAsShortcut = !export.isDefault &&
+                    (export.showAsShortcut ?: existing?.showAsShortcut ?: false),
+            )
         }
         modeRepository.importModes(modeEntities, groupNames)
         _importResult.value = null
