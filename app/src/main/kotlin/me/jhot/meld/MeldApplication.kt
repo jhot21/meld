@@ -4,15 +4,19 @@ import android.app.Application
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.UserManager
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.room.Room
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import me.jhot.meld.data.db.ActiveDatabase
 import me.jhot.meld.data.db.MeldDatabase
 import me.jhot.meld.receiver.NtfyReceiver
@@ -24,6 +28,8 @@ import me.jhot.meld.service.OverrideSessionStore
 import me.jhot.meld.service.PermissionChecker
 import me.jhot.meld.service.SettingsApplier
 import me.jhot.meld.service.ShizukuGranter
+import me.jhot.meld.shortcut.AndroidShortcutGateway
+import me.jhot.meld.shortcut.ShortcutPublisher
 import me.jhot.meld.tasker.TaskerBridge
 
 class MeldApplication : Application() {
@@ -70,6 +76,18 @@ class MeldApplication : Application() {
         ImportExportService(database.modeDao(), database.exclusivityGroupDao(), this)
     }
 
+    /**
+     * Nothing opens the database here: the flow is cold, so [database] is only touched once the
+     * publisher collects it, which happens after the user is unlocked.
+     */
+    val shortcutPublisher: ShortcutPublisher by lazy {
+        ShortcutPublisher(
+            modes = flow { emitAll(database.modeDao().getAll()) },
+            gateway = { AndroidShortcutGateway(this) },
+            scope = applicationScope,
+        )
+    }
+
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
@@ -97,6 +115,39 @@ class MeldApplication : Application() {
             ContextCompat.RECEIVER_EXPORTED,
         )
         TaskerBridge(this, applicationScope).start()
+        startShortcutPublisherWhenUnlocked()
+    }
+
+    /**
+     * ShortcutManager and meld.db are unavailable before the first unlock, and the process can
+     * start at LOCKED_BOOT_COMPLETED.
+     */
+    private fun startShortcutPublisherWhenUnlocked() {
+        val userManager = getSystemService(UserManager::class.java)!!
+        if (userManager.isUserUnlocked) {
+            shortcutPublisher.start()
+            return
+        }
+
+        lateinit var receiver: BroadcastReceiver
+        receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action != Intent.ACTION_USER_UNLOCKED) return
+                unregisterReceiver(receiver)
+                shortcutPublisher.start()
+            }
+        }
+        ContextCompat.registerReceiver(
+            this,
+            receiver,
+            IntentFilter(Intent.ACTION_USER_UNLOCKED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        // The user may have unlocked between the first check and registering the receiver.
+        if (userManager.isUserUnlocked) {
+            unregisterReceiver(receiver)
+            shortcutPublisher.start()
+        }
     }
 
     companion object {
