@@ -233,6 +233,34 @@ class DatabaseTest {
     }
 
     @Test
+    fun migrate3To4_addsShowAsShortcutFalse_keepingIdsAndGroups() {
+        val db = migrationTestHelper.createDatabase(TEST_DB, 3)
+        db.execSQL(
+            "INSERT INTO modes (id, name, isDefault, priority, settings, createdAt, updatedAt) " +
+            "VALUES (7, 'Work', 0, 50, '{}', 0, 0)"
+        )
+        db.execSQL("INSERT INTO exclusivity_groups (id, name) VALUES (3, 'Context')")
+        db.execSQL("INSERT INTO mode_exclusivity_group_cross_ref (modeId, groupId) VALUES (7, 3)")
+        db.close()
+
+        val migratedDb = migrationTestHelper.runMigrationsAndValidate(TEST_DB, 4, true, MeldDatabase.MIGRATION_3_4)
+
+        val modeCursor = migratedDb.query("SELECT name, showAsShortcut FROM modes WHERE id = 7")
+        assertTrue(modeCursor.moveToFirst())
+        assertEquals("Work", modeCursor.getString(0))
+        assertEquals(0, modeCursor.getInt(1))
+        modeCursor.close()
+
+        val crossRefCursor = migratedDb.query(
+            "SELECT COUNT(*) FROM mode_exclusivity_group_cross_ref WHERE modeId = 7 AND groupId = 3"
+        )
+        crossRefCursor.moveToFirst()
+        assertEquals(1, crossRefCursor.getInt(0))
+        crossRefCursor.close()
+        migratedDb.close()
+    }
+
+    @Test
     fun setModeGroups_autoDeletesGroupWhenLastMemberRemoved() = runTest {
         val dao = meldDb.exclusivityGroupDao()
         val modeId = meldDb.modeDao().insert(Mode(name = "Work", priority = 50))

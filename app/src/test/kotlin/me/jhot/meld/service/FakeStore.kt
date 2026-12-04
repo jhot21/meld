@@ -85,6 +85,10 @@ internal class FakeStore {
             val used = refs.value.map { it.groupId }.toSet()
             groups.value = groups.value.filter { it.id in used }
         }
+        override suspend fun deleteOrphanedCrossRefs() {
+            val modeIds = modes.value.map { it.id }.toSet()
+            refs.value = refs.value.filter { it.modeId in modeIds }
+        }
     }
 
     fun addMode(name: String, priority: Int): Mode {

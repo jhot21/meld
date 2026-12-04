@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -74,6 +75,7 @@ fun ModeListScreen(navController: NavController) {
     val priorityEdit by viewModel.priorityEdit.collectAsState()
     val groupsEdit by viewModel.groupsEdit.collectAsState()
     val allGroups by viewModel.allGroups.collectAsState()
+    val shortcutSlotsFull by viewModel.shortcutSlotsFull.collectAsState()
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -187,6 +189,9 @@ fun ModeListScreen(navController: NavController) {
                         onDelete = { viewModel.requestDelete(item.mode) },
                         onManageGroups = { viewModel.requestGroups(item) },
                         onChangePriority = { viewModel.requestPriorityChange(item.mode) },
+                        maxShortcuts = viewModel.maxShortcuts,
+                        shortcutSlotsFull = shortcutSlotsFull,
+                        onSetShortcut = { show -> viewModel.setShowAsShortcut(item.mode.id, show) },
                     )
                 }
                 defaultMode?.let { mode ->
@@ -223,6 +228,9 @@ private fun ModeListEntry(
     onDelete: () -> Unit,
     onManageGroups: () -> Unit,
     onChangePriority: () -> Unit,
+    maxShortcuts: Int,
+    shortcutSlotsFull: Boolean,
+    onSetShortcut: (Boolean) -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
@@ -247,6 +255,25 @@ private fun ModeListEntry(
             },
         )
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            val shortcutDisabled = shortcutSlotsFull && !item.mode.showAsShortcut
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text("Show as shortcut")
+                        if (shortcutDisabled) {
+                            Text(
+                                "All $maxShortcuts shortcut slots are in use",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                },
+                onClick = { choose { onSetShortcut(!item.mode.showAsShortcut) } },
+                trailingIcon = if (item.mode.showAsShortcut) {
+                    { Icon(Icons.Default.Check, contentDescription = "Selected") }
+                } else null,
+                enabled = !shortcutDisabled,
+            )
             DropdownMenuItem(text = { Text("Delete") }, onClick = { choose(onDelete) })
             DropdownMenuItem(text = { Text("Manage exclusivity groups") }, onClick = { choose(onManageGroups) })
             DropdownMenuItem(text = { Text("Change priority") }, onClick = { choose(onChangePriority) })

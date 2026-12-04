@@ -19,6 +19,7 @@ Requires Android 12 (API 31) or later.
 
 - [What is Meld](#what-is-meld)
 - [Exclusivity Groups](#exclusivity-groups)
+- [Launcher shortcuts](#launcher-shortcuts)
 - [Why Meld Instead of Just Tasker](#why-meld-instead-of-just-tasker)
 - [Installation](#installation)
 - [Permissions Setup](#permissions-setup)
@@ -47,6 +48,16 @@ Some modes shouldn't take effect at the same time — for example, you only ever
 Tap a group's chip in the Mode Editor to toggle a mode's membership, or type a name and tap **+** to create a new group and join it. Rename or delete groups from the **Exclusivity Groups** section of Settings. The mode list shows each mode's group chips for reference.
 
 If you're importing an export from an older version of Meld that used the old "Exclusive"/"Shared" toggle, you'll be prompted to assign each former-Exclusive mode to a group during import (former-Shared modes import with no groups automatically, no prompt needed). Upgrading the app in place (rather than importing an export) migrates this automatically: all former-Exclusive modes are placed into one auto-created "Exclusive" group, preserving behavior.
+
+## Launcher shortcuts
+
+Toggle a mode without opening Meld. Long-press the mode in Meld's list and choose **Show as shortcut**,
+then long-press the Meld app icon or search for the mode in your launcher. Tapping the shortcut
+activates or deactivates the mode and shows a short confirmation.
+
+Android caps how many shortcuts an app can publish (often 15); once every slot is used, the option is
+grayed out until you unselect another mode. Your launcher decides how many it shows, and many show
+only four on a long press.
 
 ## Why Meld Instead of Just Tasker
 

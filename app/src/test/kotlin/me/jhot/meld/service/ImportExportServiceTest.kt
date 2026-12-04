@@ -65,6 +65,15 @@ class ImportExportServiceTest {
     }
 
     @Test
+    fun export_includesShowAsShortcut() = runTest {
+        val modes = listOf(Mode(id = 1, name = "Work", priority = 50, showAsShortcut = true))
+        val json = serviceWithModes(modes).export()
+        val parsed = gson.fromJson(json, Map::class.java)
+        val modesList = parsed["modes"] as List<Map<*, *>>
+        assertEquals(true, modesList[0]["showAsShortcut"])
+    }
+
+    @Test
     fun export_omitsIdCreatedAtUpdatedAt() = runTest {
         val modes = listOf(
             Mode(id = 99, name = "Work", priority = 50, createdAt = 1000L, updatedAt = 2000L)
@@ -82,10 +91,7 @@ class ImportExportServiceTest {
     fun export_setsCurrentExportVersion() = runTest {
         val json = serviceWithModes().export()
         val parsed = gson.fromJson(json, Map::class.java)
-        assertEquals(
-            ImportExportService.CURRENT_EXPORT_VERSION.toDouble(),
-            parsed["exportVersion"]
-        )
+        assertEquals(2.0, parsed["exportVersion"])
     }
 
     @Test
@@ -168,6 +174,15 @@ class ImportExportServiceTest {
             ImportExportService.CURRENT_EXPORT_VERSION.toDouble(),
             parsed["exportVersion"]
         )
+    }
+
+    @Test
+    fun exportSingleMode_includesShowAsShortcut() = runTest {
+        val mode = Mode(id = 1, name = "Work", priority = 50, showAsShortcut = true)
+        val json = serviceWithModes().exportSingleMode(mode)
+        val parsed = gson.fromJson(json, Map::class.java)
+        val modesList = parsed["modes"] as List<Map<*, *>>
+        assertEquals(true, modesList[0]["showAsShortcut"])
     }
 
     @Test

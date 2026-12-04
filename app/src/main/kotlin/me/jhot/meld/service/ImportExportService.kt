@@ -17,6 +17,7 @@ data class ModeExport(
     val priority: Int,
     val settings: ModeSettings,
     val groupNames: List<String> = emptyList(),
+    val showAsShortcut: Boolean? = null,
 )
 
 private data class SystemExport(
@@ -70,6 +71,7 @@ class ImportExportService(
         priority = priority,
         settings = settings,
         groupNames = groupNames,
+        showAsShortcut = showAsShortcut,
     )
 
     suspend fun export(): String {

@@ -13,8 +13,12 @@ import me.jhot.meld.data.db.dao.ActiveModeDao
 import me.jhot.meld.data.db.dao.ExclusivityGroupDao
 import me.jhot.meld.data.db.dao.ModeDao
 import me.jhot.meld.data.model.Mode
+import me.jhot.meld.data.model.ModeExclusivityGroupCrossRef
 import me.jhot.meld.data.model.ModeSettings
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -71,5 +75,51 @@ class ModeRepositoryImportTest {
         repo.importModes(listOf(Mode(name = "Work", priority = 50)))
 
         coVerify { settingsApplier.apply(any()) }
+    }
+
+    private fun storeRepository(store: FakeStore) =
+        ModeRepository(store.modeDao, store.activeDao, store.groupDao, mockk(relaxed = true), testScope)
+
+    @Test
+    fun importModes_overwriteByName_keepsIdCreatedAtAndActiveState() = runTest {
+        val store = FakeStore()
+        val existing = store.addMode("Work", 50).copy(createdAt = 1000L)
+        store.modes.value = listOf(existing)
+        store.active.value = listOf(existing.id)
+        val repo = storeRepository(store)
+
+        repo.importModes(listOf(Mode(name = "Work", priority = 80)))
+
+        val imported = store.modes.value.single { it.name == "Work" }
+        assertEquals(existing.id, imported.id)
+        assertEquals(1000L, imported.createdAt)
+        assertEquals(80, imported.priority)
+        assertTrue("active state must survive the overwrite", existing.id in store.active.value)
+    }
+
+    @Test
+    fun importModes_overwriteWithoutGroups_clearsMembership() = runTest {
+        val store = FakeStore()
+        val work = store.addMode("Work", 50)
+        val groupId = store.addGroup("Context")
+        store.join(work, groupId)
+        val repo = storeRepository(store)
+
+        repo.importModes(listOf(Mode(name = "Work", priority = 80)))
+
+        assertFalse("cross refs for the overwritten mode must be gone", store.refs.value.any { it.modeId == work.id })
+        assertTrue("group left with no members must be gone", store.groups.value.none { it.id == groupId })
+    }
+
+    @Test
+    fun importModes_removesOrphanedCrossRefs() = runTest {
+        val store = FakeStore()
+        val groupId = store.addGroup("Context")
+        store.refs.value = listOf(ModeExclusivityGroupCrossRef(modeId = 999L, groupId = groupId))
+        val repo = storeRepository(store)
+
+        repo.importModes(listOf(Mode(name = "Work", priority = 50)))
+
+        assertTrue("refs pointing at a missing mode must be gone", store.refs.value.none { it.modeId == 999L })
     }
 }

@@ -33,9 +33,12 @@ interface ModeDao {
     @Transaction
     suspend fun replaceByName(modes: List<Mode>) {
         for (mode in modes) {
-            // insert has OnConflictStrategy.REPLACE — a unique-name collision deletes the
-            // existing row and inserts a fresh one with a new auto-generated id.
-            insert(mode)
+            val existing = getByName(mode.name)
+            if (existing != null) {
+                update(mode.copy(id = existing.id, createdAt = existing.createdAt))
+            } else {
+                insert(mode)
+            }
         }
     }
 }
