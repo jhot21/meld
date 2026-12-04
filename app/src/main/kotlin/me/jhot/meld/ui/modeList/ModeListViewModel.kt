@@ -11,6 +11,7 @@ import me.jhot.meld.data.model.ExclusivityGroup
 import me.jhot.meld.data.model.Mode
 import me.jhot.meld.service.ModeRepository
 import me.jhot.meld.service.PermissionChecker
+import me.jhot.meld.shortcut.AndroidShortcutGateway
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +38,7 @@ data class GroupsEdit(
 class ModeListViewModel(
     private val repository: ModeRepository,
     private val permissionChecker: PermissionChecker,
+    val maxShortcuts: Int = Int.MAX_VALUE,
 ) : ViewModel() {
 
     val modesWithActiveState: StateFlow<List<ModeListItem>> =
@@ -57,6 +59,11 @@ class ModeListViewModel(
         repository.modesWithActiveState
             .map { list -> list.firstOrNull { (mode, _) -> mode.isDefault }?.first }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val shortcutSlotsFull: StateFlow<Boolean> =
+        repository.modesWithActiveState
+            .map { list -> list.count { (mode, _) -> mode.showAsShortcut && !mode.isDefault } >= maxShortcuts }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private val _anyPermissionMissing = MutableStateFlow(false)
     val anyPermissionMissing: StateFlow<Boolean> = _anyPermissionMissing.asStateFlow()
@@ -111,6 +118,16 @@ class ModeListViewModel(
         }
     }
 
+    fun setShowAsShortcut(modeId: Long, show: Boolean) {
+        // Re-read so a change made while the menu was open is not overwritten.
+        val current = repository.getModeByIdNow(modeId) ?: return
+        if (current.showAsShortcut == show) return
+        if (show && shortcutSlotsFull.value) return
+        viewModelScope.launch {
+            repository.updateMode(current.copy(showAsShortcut = show, updatedAt = System.currentTimeMillis()))
+        }
+    }
+
     private val _groupsEdit = MutableStateFlow<GroupsEdit?>(null)
     val groupsEdit: StateFlow<GroupsEdit?> = _groupsEdit.asStateFlow()
 
@@ -159,7 +176,7 @@ class ModeListViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(get(APPLICATION_KEY)) as MeldApplication
-                ModeListViewModel(app.modeRepository, app.permissionChecker)
+                ModeListViewModel(app.modeRepository, app.permissionChecker, AndroidShortcutGateway(app).cap)
             }
         }
     }
