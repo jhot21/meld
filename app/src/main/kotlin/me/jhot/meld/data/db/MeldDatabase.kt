@@ -14,7 +14,7 @@ import me.jhot.meld.data.model.ModeSettingsConverter
 
 @Database(
     entities = [Mode::class, ExclusivityGroup::class, ModeExclusivityGroupCrossRef::class],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(ModeSettingsConverter::class)
@@ -105,6 +105,12 @@ abstract class MeldDatabase : RoomDatabase() {
                 db.execSQL("DROP TABLE modes")
                 db.execSQL("ALTER TABLE modes_new RENAME TO modes")
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_modes_name ON modes (name)")
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE modes ADD COLUMN showAsShortcut INTEGER NOT NULL DEFAULT 0")
             }
         }
     }

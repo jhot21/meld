@@ -32,7 +32,7 @@ class MeldApplication : Application() {
 
     val database: MeldDatabase by lazy {
         Room.databaseBuilder(this, MeldDatabase::class.java, "meld.db")
-            .addMigrations(MeldDatabase.MIGRATION_1_2, MeldDatabase.MIGRATION_2_3)
+            .addMigrations(MeldDatabase.MIGRATION_1_2, MeldDatabase.MIGRATION_2_3, MeldDatabase.MIGRATION_3_4)
             .build()
     }
 

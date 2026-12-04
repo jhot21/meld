@@ -1,5 +1,6 @@
 package me.jhot.meld.data.model
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -16,4 +17,6 @@ data class Mode(
     val settings: ModeSettings = ModeSettings(),
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "0")
+    val showAsShortcut: Boolean = false,
 )

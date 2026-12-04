@@ -120,6 +120,28 @@ class ModeEditorViewModelTest {
     }
 
     @Test
+    fun save_keepsShowAsShortcut() {
+        val existing = Mode(id = 1L, name = "Focus", priority = 50, showAsShortcut = true)
+        val repository = mockk<ModeRepository>(relaxed = true) {
+            every { getAllModes() } returns flowOf(listOf(existing))
+            every { getModeByIdNow(1L) } returns existing
+            every { getAllGroups() } returns flowOf(emptyList())
+        }
+        val permissionChecker = mockk<PermissionChecker> {
+            every { canWriteSecureSettings() } returns false
+        }
+        val vm = ModeEditorViewModel(repository, permissionChecker, maxMediaVolume = 15, maxNotificationVolume = 7)
+
+        vm.loadMode(1L)
+        vm.updateName("New")
+        vm.save()
+
+        coVerify(exactly = 1) {
+            repository.updateMode(match { it.id == 1L && it.name == "New" && it.showAsShortcut })
+        }
+    }
+
+    @Test
     fun loadMode_populatesDraftSynchronously_whenCachedModeExists() {
         val existing = mode(1L, "Focus")
         val vm = viewModel(modes = listOf(existing))
