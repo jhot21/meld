@@ -77,7 +77,7 @@ fun BlockAppsSection(
         is PickerState.Ready -> Column(modifier = modifier) {
             val blockedCount = selected.count { it !in current.denied }
             Text(
-                if (blockedCount == 1) "1 app blocked" else "$blockedCount apps blocked",
+                if (blockedCount == 1) "1 app to block" else "$blockedCount apps to block",
                 style = MaterialTheme.typography.bodyMedium,
             )
             TextButton(onClick = { showPicker = true }) { Text("Choose apps") }

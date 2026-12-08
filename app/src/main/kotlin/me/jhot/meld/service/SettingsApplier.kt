@@ -6,6 +6,7 @@ import android.content.ContentResolver
 import android.media.AudioManager
 import android.provider.Settings
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +18,8 @@ import me.jhot.meld.data.model.*
 private const val TAG = "SettingsApplier"
 private const val KEY_KEYBOARD_VIBRATION = "keyboard_vibration_enabled"
 private const val SUSPENSION_RETRY_MS = 10_000L
+private const val SUSPENSION_RETRY_MAX_MS = 300_000L
+private const val SUSPENSION_RETRY_MAX_SHIFT = 5
 
 class SettingsApplier(
     private val context: Context,
@@ -33,7 +36,11 @@ class SettingsApplier(
     private val pendingMediaVolume = Channel<Int>(Channel.CONFLATED)
     private val pendingSuspendedPackages = Channel<Set<String>>(Channel.CONFLATED)
 
-    private val _blockingUnavailable = MutableStateFlow(false)
+    private var retryCount = 0
+
+    private val _blockingUnavailable = MutableStateFlow(
+        !hasShizuku() && recordedPackages().isNotEmpty(),
+    )
 
     /** True while apps are wanted blocked or still recorded but Shizuku cannot apply the change. */
     val blockingUnavailable: StateFlow<Boolean> = _blockingUnavailable.asStateFlow()
@@ -71,16 +78,30 @@ class SettingsApplier(
                                 onBlockedChanged(outcome.blocked)
                                 lastNotified = outcome.blocked
                             }
-                            if (outcome.uncertain) scheduleRetry(SUSPENSION_RETRY_MS)
+                            if (outcome.uncertain) {
+                                scheduleRetry(nextRetryDelay())
+                            } else {
+                                retryCount = 0
+                            }
                         }
                         // A failed record write is worth retrying: the pass did not finish.
-                        is ReconcileOutcome.Aborted -> scheduleRetry(SUSPENSION_RETRY_MS)
+                        is ReconcileOutcome.Aborted -> scheduleRetry(nextRetryDelay())
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.e(TAG, "Unexpected error in suspension consumer", e)
+                    scheduleRetry(nextRetryDelay())
                 }
             }
         }
+    }
+
+    /** Capped exponential backoff, shared by uncertain, aborted and failed passes. */
+    private fun nextRetryDelay(): Long {
+        val shift = retryCount.coerceAtMost(SUSPENSION_RETRY_MAX_SHIFT)
+        if (retryCount < SUSPENSION_RETRY_MAX_SHIFT) retryCount++
+        return minOf(SUSPENSION_RETRY_MS shl shift, SUSPENSION_RETRY_MAX_MS)
     }
 
     fun apply(settings: ModeSettings) {

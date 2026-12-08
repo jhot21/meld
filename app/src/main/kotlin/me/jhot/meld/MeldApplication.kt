@@ -12,6 +12,7 @@ import android.os.UserManager
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.room.Room
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -97,7 +98,13 @@ class MeldApplication : Application() {
         val job = applicationScope.launch(start = CoroutineStart.LAZY) {
             try {
                 delay(delayMs)
-                modeRepository.resolveAndApply()
+                try {
+                    modeRepository.resolveAndApply()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Suspension retry failed", e)
+                }
             } finally {
                 if (retryJob === coroutineContext[Job]) retryJob = null
             }

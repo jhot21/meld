@@ -115,6 +115,17 @@ object ShizukuGranter {
                                     }
                                     return
                                 }
+                                // The call already timed out or was cancelled: running the
+                                // block now would apply a result nobody is waiting for, and a
+                                // late suspend could land after the reconciler stopped tracking it.
+                                if (!cont.isActive) {
+                                    mainHandler.post {
+                                        connection?.let {
+                                            try { Shizuku.unbindUserService(serviceArgs, it, true) } catch (_: Exception) {}
+                                        }
+                                    }
+                                    return
+                                }
                                 val value = try {
                                     block(IShizukuService.Stub.asInterface(binder))
                                 } catch (e: Exception) {

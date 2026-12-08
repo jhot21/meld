@@ -468,4 +468,32 @@ class SuspensionReconcilerTest {
         assertEquals(setOf("com.example.one"), store.all())
         assertTrue(state.isSuspended("com.example.one"))
     }
+
+    @Test
+    fun lateSuspendAfterTimeout_isNotOrphaned() = runTest {
+        state.installed += "com.example.one"
+        suspender.suspendBehavior = { null }
+        val reconciler = reconciler()
+
+        val timedOut = reconciler.reconcile(setOf("com.example.one"))
+        assertEquals(ReconcileOutcome.Done(emptySet(), uncertain = true), timedOut)
+        assertEquals(setOf("com.example.one"), store.all())
+
+        // Still inside the grace window, the app looks unsuspended because the late
+        // pm suspend has not landed yet. Dropping the record here would orphan it.
+        now = 14_000L
+        val withinGrace = reconciler.reconcile(emptySet()) as ReconcileOutcome.Done
+        assertTrue(withinGrace.uncertain)
+        assertEquals(setOf("com.example.one"), store.all())
+        assertFalse(state.isSuspended("com.example.one"))
+
+        // The late pm suspend lands; the next pass releases it and clears the record.
+        state.suspended += "com.example.one"
+        val afterLateSuspend = reconciler.reconcile(emptySet())
+
+        assertEquals(ReconcileOutcome.Done(emptySet()), afterLateSuspend)
+        assertTrue(store.all().isEmpty())
+        assertFalse(state.isSuspended("com.example.one"))
+        assertEquals(1, suspender.unsuspendCalls.size)
+    }
 }

@@ -284,4 +284,77 @@ class SettingsApplierSuspensionTest {
         runCurrent()
         assertEquals(listOf(10_000L), retries)
     }
+
+    @Test
+    fun consumerException_schedulesRetry() = runTest {
+        val reconciler = mockk<SuspensionReconciler>(relaxed = true)
+        var calls = 0
+        coEvery { reconciler.reconcile(any()) } answers {
+            calls++
+            if (calls == 1) throw IllegalStateException("boom")
+            ReconcileOutcome.Done(emptySet())
+        }
+        val retries = mutableListOf<Long>()
+        val applier = applier(reconciler, scheduleRetry = { retries += it })
+
+        applier.apply(ModeSettings())
+        runCurrent()
+        assertEquals(listOf(10_000L), retries)
+
+        applier.apply(ModeSettings())
+        runCurrent()
+        assertEquals(listOf(10_000L), retries)
+    }
+
+    @Test
+    fun retryDelay_growsAndResetsAfterSuccess() = runTest {
+        val reconciler = mockk<SuspensionReconciler>(relaxed = true)
+        coEvery { reconciler.reconcile(any()) } returnsMany listOf(
+            ReconcileOutcome.Done(emptySet(), uncertain = true),
+            ReconcileOutcome.Done(emptySet(), uncertain = true),
+            ReconcileOutcome.Done(emptySet(), uncertain = true),
+            ReconcileOutcome.Done(emptySet()),
+            ReconcileOutcome.Done(emptySet(), uncertain = true),
+        )
+        val retries = mutableListOf<Long>()
+        val applier = applier(reconciler, scheduleRetry = { retries += it })
+
+        repeat(3) {
+            applier.apply(ModeSettings())
+            runCurrent()
+        }
+        assertEquals(listOf(10_000L, 20_000L, 40_000L), retries)
+
+        applier.apply(ModeSettings())
+        runCurrent()
+        assertEquals(listOf(10_000L, 20_000L, 40_000L), retries)
+
+        applier.apply(ModeSettings())
+        runCurrent()
+        assertEquals(listOf(10_000L, 20_000L, 40_000L, 10_000L), retries)
+    }
+
+    @Test
+    fun initialState_isUnavailable_whenRecordNonEmptyAndNoShizuku() = runTest {
+        val reconciler = mockk<SuspensionReconciler>(relaxed = true)
+        val applier = applier(
+            reconciler,
+            hasShizuku = { false },
+            recordedPackages = { setOf("com.example.one") },
+        )
+
+        assertTrue(applier.blockingUnavailable.value)
+    }
+
+    @Test
+    fun initialState_isAvailable_whenRecordEmpty() = runTest {
+        val reconciler = mockk<SuspensionReconciler>(relaxed = true)
+        val applier = applier(
+            reconciler,
+            hasShizuku = { false },
+            recordedPackages = { emptySet() },
+        )
+
+        assertFalse(applier.blockingUnavailable.value)
+    }
 }

@@ -23,6 +23,7 @@ Requires Android 12 (API 31) or later.
 - [Why Meld Instead of Just Tasker](#why-meld-instead-of-just-tasker)
 - [Installation](#installation)
 - [Permissions Setup](#permissions-setup)
+- [Blocking apps](#blocking-apps)
 - [Usage from Tasker](#usage-from-tasker)
 - [Usage with ntfy](#usage-with-ntfy)
 - [Usage via Intent / ADB](#usage-via-intent--adb)
@@ -116,6 +117,28 @@ Some settings need Shizuku even after WRITE_SECURE_SETTINGS is granted, because 
 - **Media Volume at maximum** — requires Shizuku to bypass Android's safe media volume limit
 
 If Shizuku is not available, these settings are silently skipped.
+
+## Blocking apps
+
+A mode can list apps to block. While the mode is active, Meld suspends those apps through
+Android's package-suspend feature, the same one Digital Wellbeing uses. Launching a blocked app
+shows "App isn't available"; its notifications are held and reappear when it is unblocked.
+Nothing is killed.
+
+Blocking combines by union: if several active modes block apps, all of them are blocked. A mode
+can only add blocks, never remove another mode's.
+
+Blocking requires [Shizuku](https://shizuku.rikka.app/) running and granted. It does not need
+WRITE_SECURE_SETTINGS. If Shizuku is not running, the rest of the mode still applies and the
+notification says app blocking is unavailable.
+
+Essential apps can never be blocked and do not appear in the picker: the launcher, keyboard,
+dialer, Settings, System UI, Shizuku, Tasker, Meld, and the package installer. The Default mode
+cannot block apps.
+
+Active modes are cleared at boot, so after a reboot apps stay blocked until Shizuku is running
+again (started over ADB). Meld then releases them automatically. Meld only unblocks apps it
+blocked itself.
 
 ## Usage from Tasker
 

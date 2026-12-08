@@ -52,6 +52,13 @@ class SuspensionReconciler(
     /** Consecutive passes a recorded package has been missing; a brief uninstall keeps ownership. */
     private val missingPasses = mutableMapOf<String, Int>()
 
+    /**
+     * Packages whose last suspender call returned null, mapped to the end of their grace
+     * period. A late `pm suspend` can land after its timeout, so a record must not be dropped
+     * merely because the package does not look suspended yet.
+     */
+    private val uncertainUntil = mutableMapOf<String, Long>()
+
     init {
         require(chunkSize > 0) { "chunkSize must be positive" }
         require(budgetMs >= 0) { "budgetMs must not be negative" }
@@ -59,6 +66,7 @@ class SuspensionReconciler(
 
     suspend fun reconcile(target: Set<String>): ReconcileOutcome {
         val start = clock()
+        uncertainUntil.entries.removeAll { it.value <= start }
         val filtered = denyList.filter(target)
         val suspensionSkipped = filtered == null
         // Fail open: when the deny-list cannot be resolved, block nothing but still release
@@ -87,12 +95,21 @@ class SuspensionReconciler(
             chunk.forEach(missingPasses::remove)
             val confirmed = suspender.suspend(chunk)
             if (confirmed == null) {
+                val until = clock() + UNCERTAIN_GRACE_MS
+                chunk.forEach { uncertainUntil[it] = until }
                 uncertain = true
                 continue
             }
-            val removable = chunk.filter { it !in confirmed && !state.isSuspended(it) }
+            val unconfirmed = chunk.filterNot { it in confirmed }
+            // Packages this call confirmed are no longer uncertain.
+            confirmed.forEach(uncertainUntil::remove)
+            val stillMaybeLanding = unconfirmed.filter { inUncertainGrace(it) }
+            if (stillMaybeLanding.isNotEmpty()) uncertain = true
+            val removable = unconfirmed
+                .filter { it !in stillMaybeLanding && !state.isSuspended(it) }
             if (removable.isNotEmpty()) {
                 store.removeAll(removable)
+                removable.forEach(uncertainUntil::remove)
             }
         }
 
@@ -127,29 +144,55 @@ class SuspensionReconciler(
             .sorted()
 
         // Not suspended any more: nobody needs an unsuspend call, just drop the record.
+        // A recent null result is the exception: a late suspend may still land, so keep
+        // the record until the grace period has passed.
         val noLongerSuspended = candidates.filterNot { state.isSuspended(it) }
-        if (noLongerSuspended.isNotEmpty()) {
-            store.removeAll(noLongerSuspended)
+        var uncertain = false
+        val maybeStillLanding = noLongerSuspended.filter { inUncertainGrace(it) }
+        if (maybeStillLanding.isNotEmpty()) uncertain = true
+        val removableNoLonger = noLongerSuspended - maybeStillLanding.toSet()
+        if (removableNoLonger.isNotEmpty()) {
+            store.removeAll(removableNoLonger)
+            removableNoLonger.forEach(uncertainUntil::remove)
         }
 
         val toUnsuspend = candidates.filter { state.isSuspended(it) }
-        var uncertain = false
         for (chunk in toUnsuspend.chunked(chunkSize)) {
             val confirmed = suspender.unsuspend(chunk)
             if (confirmed == null) {
+                val until = clock() + UNCERTAIN_GRACE_MS
+                chunk.forEach { uncertainUntil[it] = until }
                 uncertain = true
                 continue
             }
-            val removable = chunk.filter { it in confirmed || !state.isSuspended(it) }
+            val unconfirmed = chunk.filterNot { it in confirmed }
+            confirmed.forEach(uncertainUntil::remove)
+            val stillMaybeLanding = unconfirmed.filter { inUncertainGrace(it) }
+            if (stillMaybeLanding.isNotEmpty()) uncertain = true
+            val removable = chunk.filter { pkg ->
+                pkg in confirmed || (pkg !in stillMaybeLanding && !state.isSuspended(pkg))
+            }
             if (removable.isNotEmpty()) {
                 store.removeAll(removable)
+                removable.forEach(uncertainUntil::remove)
             }
         }
         return uncertain
     }
 
+    /** True while a package's last suspender result is too recent to trust a "not suspended" reading. */
+    private fun inUncertainGrace(pkg: String): Boolean {
+        val until = uncertainUntil[pkg] ?: return false
+        if (clock() >= until) {
+            uncertainUntil.remove(pkg)
+            return false
+        }
+        return true
+    }
+
     private companion object {
         const val MISSING_PASSES_BEFORE_DROP = 2
+        const val UNCERTAIN_GRACE_MS = 15_000L
         const val WRITE_FAILED = "record write failed"
     }
 }
