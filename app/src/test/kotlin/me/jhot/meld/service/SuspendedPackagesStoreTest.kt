@@ -24,7 +24,8 @@ class SuspendedPackagesStoreTest {
 
     @Test
     fun all_returnsEmpty_whenUnset() {
-        every { prefs.getStringSet("suspended_packages", any()) } returns null
+        // Real SharedPreferences returns an empty set for an unset key, not null.
+        every { prefs.getStringSet("suspended_packages", any()) } returns emptySet()
 
         assertTrue(store.all().isEmpty())
     }
@@ -75,5 +76,13 @@ class SuspendedPackagesStoreTest {
         every { editor.commit() } returns false
 
         assertFalse(store.addAll(listOf("com.example.a")))
+    }
+
+    @Test
+    fun removeAll_returnsFalse_whenCommitFails() {
+        every { prefs.getStringSet("suspended_packages", any()) } returns null
+        every { editor.commit() } returns false
+
+        assertFalse(store.removeAll(listOf("com.example.a")))
     }
 }

@@ -35,10 +35,13 @@ class ModeStateProvider : ContentProvider() {
         val path = uri.pathSegments.singleOrNull() ?: throw IllegalArgumentException("Unknown URI: $uri")
         val app = context!!.applicationContext as MeldApplication
         // The permission is the gate in the prompt flow, so the query itself is always allowed.
+        val packageState = AndroidPackageState(app)
         val query = ModeStateQuery(
             repo = app.modeRepository,
             isSharingEnabled = { true },
-            blocked = { app.suspendedPackagesStore.all() },
+            // The record can hold write-ahead entries from uncertain calls; report only what is
+            // actually suspended.
+            blocked = { app.suspendedPackagesStore.all().filter { packageState.isSuspended(it) } },
         )
         val names = try {
             runBlocking(Dispatchers.IO) { query.names(path) }

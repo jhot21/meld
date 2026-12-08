@@ -13,7 +13,9 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.room.Room
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emitAll
@@ -86,6 +88,24 @@ class MeldApplication : Application() {
         send = { intent, permission -> sendBroadcast(intent, permission) },
     )
 
+    /** At most one delayed suspension retry is pending; a new request replaces the old one. */
+    @Volatile
+    private var retryJob: Job? = null
+
+    private fun scheduleSuspensionRetry(delayMs: Long) {
+        retryJob?.cancel()
+        val job = applicationScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                delay(delayMs)
+                modeRepository.resolveAndApply()
+            } finally {
+                if (retryJob === coroutineContext[Job]) retryJob = null
+            }
+        }
+        retryJob = job
+        job.start()
+    }
+
     val settingsApplier: SettingsApplier by lazy {
         SettingsApplier(
             this,
@@ -96,12 +116,7 @@ class MeldApplication : Application() {
             hasShizuku = { ShizukuGranter.hasPermission() },
             recordedPackages = { suspendedPackagesStore.all() },
             onBlockedChanged = { blockedAppsNotifier.onChanged(it) },
-            scheduleRetry = { delayMs ->
-                applicationScope.launch {
-                    delay(delayMs)
-                    modeRepository.resolveAndApply()
-                }
-            },
+            scheduleRetry = ::scheduleSuspensionRetry,
         )
     }
 

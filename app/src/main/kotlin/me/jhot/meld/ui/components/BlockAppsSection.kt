@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.jhot.meld.service.AndroidDenySource
@@ -58,6 +59,8 @@ fun BlockAppsSection(
                 } else {
                     PickerState.Ready(AndroidInstalledApps(context).launchableApps(), denied)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 PickerState.Unavailable
             }
@@ -72,8 +75,9 @@ fun BlockAppsSection(
             style = MaterialTheme.typography.bodyMedium,
         )
         is PickerState.Ready -> Column(modifier = modifier) {
+            val blockedCount = selected.count { it !in current.denied }
             Text(
-                if (selected.size == 1) "1 app blocked" else "${selected.size} apps blocked",
+                if (blockedCount == 1) "1 app blocked" else "$blockedCount apps blocked",
                 style = MaterialTheme.typography.bodyMedium,
             )
             TextButton(onClick = { showPicker = true }) { Text("Choose apps") }

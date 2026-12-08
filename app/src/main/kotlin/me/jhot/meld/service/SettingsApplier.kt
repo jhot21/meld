@@ -73,7 +73,8 @@ class SettingsApplier(
                             }
                             if (outcome.uncertain) scheduleRetry(SUSPENSION_RETRY_MS)
                         }
-                        is ReconcileOutcome.Aborted -> Unit
+                        // A failed record write is worth retrying: the pass did not finish.
+                        is ReconcileOutcome.Aborted -> scheduleRetry(SUSPENSION_RETRY_MS)
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "Unexpected error in suspension consumer", e)

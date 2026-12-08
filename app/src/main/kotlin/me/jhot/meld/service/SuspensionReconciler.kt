@@ -30,8 +30,14 @@ sealed interface ReconcileOutcome {
  * Drives the suspended-package record towards the deny-filtered target.
  *
  * Ownership matters more than the diff: a package is recorded before Meld suspends it and is
- * forgotten only when it is confirmed not suspended, so an app is never left suspended with
- * no way back. A desired package already suspended by another tool is never adopted.
+ * normally forgotten only when it is confirmed not suspended, so an app is never left suspended
+ * with no way back. Two paths skip that confirmation: a record whose removal could not be written
+ * is retried on the next pass, and a package that has been uninstalled for two consecutive passes
+ * is dropped without asking the suspender, since there is nothing left to unsuspend. The latter is
+ * a residual risk: the package could still be suspended at the platform level and reappear later.
+ * A desired package already suspended by another tool is never adopted.
+ *
+ * [missingPasses] is only touched from [reconcile], which a single consumer drives.
  */
 class SuspensionReconciler(
     private val store: SuspendedPackagesStore,
@@ -57,7 +63,7 @@ class SuspensionReconciler(
         val suspensionSkipped = filtered == null
         // Fail open: when the deny-list cannot be resolved, block nothing but still release
         // everything Meld owns. Never leave a package stuck behind an unresolvable policy.
-        val desired = filtered.orEmpty()
+        val desired = filtered.orEmpty().filter(PackageNames::isValid).toSet()
 
         val recorded = store.all()
         val missing = confirmMissing(recorded)
@@ -77,6 +83,8 @@ class SuspensionReconciler(
             if (!store.addAll(chunk)) {
                 return ReconcileOutcome.Aborted(WRITE_FAILED)
             }
+            // Re-added, so any earlier absence no longer counts towards dropping the record.
+            chunk.forEach(missingPasses::remove)
             val confirmed = suspender.suspend(chunk)
             if (confirmed == null) {
                 uncertain = true
@@ -88,7 +96,9 @@ class SuspensionReconciler(
             }
         }
 
-        return ReconcileOutcome.Done(store.all(), suspensionSkipped, uncertain)
+        // A write-ahead entry from an uncertain call is owned but not necessarily blocked.
+        val blocked = store.all().filter { state.isSuspended(it) }.toSet()
+        return ReconcileOutcome.Done(blocked, suspensionSkipped, uncertain)
     }
 
     /** Returns recorded packages absent on two consecutive passes, resetting on any sighting. */

@@ -146,7 +146,8 @@ class SettingsApplierSuspensionTest {
         applier.apply(ModeSettings(suspendedApps = listOf("com.example.two")))
         runCurrent()
 
-        assertEquals(setOf("com.example.two"), targets.last())
+        // The conflated channel drops the superseded target, not just reorders them.
+        assertEquals(listOf(setOf("com.example.two")), targets)
     }
 
     @Test
@@ -208,6 +209,36 @@ class SettingsApplierSuspensionTest {
         coEvery { reconciler.reconcile(any()) } returns ReconcileOutcome.Aborted("record write failed")
         val notifications = mutableListOf<Set<String>>()
         val applier = applier(reconciler, onBlockedChanged = { notifications += it })
+
+        applier.apply(ModeSettings())
+        runCurrent()
+
+        assertTrue(notifications.isEmpty())
+    }
+
+    @Test
+    fun abortedOutcome_schedulesRetry() = runTest {
+        val reconciler = mockk<SuspensionReconciler>(relaxed = true)
+        coEvery { reconciler.reconcile(any()) } returns ReconcileOutcome.Aborted("record write failed")
+        val retries = mutableListOf<Long>()
+        val applier = applier(reconciler, scheduleRetry = { retries += it })
+
+        applier.apply(ModeSettings())
+        runCurrent()
+
+        assertEquals(listOf(10_000L), retries)
+    }
+
+    @Test
+    fun firstPass_doesNotNotify_whenRecordUnchanged() = runTest {
+        val reconciler = mockk<SuspensionReconciler>(relaxed = true)
+        coEvery { reconciler.reconcile(any()) } returns ReconcileOutcome.Done(setOf("com.example.one"))
+        val notifications = mutableListOf<Set<String>>()
+        val applier = applier(
+            reconciler,
+            recordedPackages = { setOf("com.example.one") },
+            onBlockedChanged = { notifications += it },
+        )
 
         applier.apply(ModeSettings())
         runCurrent()

@@ -88,7 +88,9 @@ class ModeStateQueryTest {
 
     @Test
     fun blocked_emptyWhenNone() = runTest {
-        assertEquals(emptyList<String>(), query().names("blocked"))
+        // A non-default mode ensures a fallthrough to allModeNames() would not also be empty.
+        store.addMode("A", 1)
+        assertEquals(emptyList<String>(), query(blocked = { emptyList() }).names("blocked"))
     }
 
     @Test

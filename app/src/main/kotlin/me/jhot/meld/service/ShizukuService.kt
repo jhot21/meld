@@ -95,11 +95,8 @@ class ShizukuService : IShizukuService.Stub() {
      * `pm` invocation, looped here so the caller pays one bind/unbind.
      */
     private fun setSuspended(packages: List<String>, suspended: Boolean): List<String> {
-        val invalid = packages.filterNot(PackageNames::isValid)
-        require(invalid.isEmpty()) { "Invalid package names: $invalid" }
-
         val subcommand = if (suspended) "suspend" else "unsuspend"
-        val output = packages.chunked(SUSPEND_CHUNK_SIZE).joinToString("\n") { chunk ->
+        val output = PackageNames.planChunks(packages, SUSPEND_CHUNK_SIZE).joinToString("\n") { chunk ->
             exec("pm", subcommand, *chunk.toTypedArray())
         }
         return PackageNames.parseConfirmed(output, suspended).toList()

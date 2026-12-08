@@ -197,9 +197,13 @@ class SuspensionReconcilerTest {
         val target = setOf("com.example.gone", "com.example.present")
 
         val first = reconciler.reconcile(target)
+
+        // The still-recorded but uninstalled package is owned, not actually suspended.
+        assertEquals(ReconcileOutcome.Done(setOf("com.example.present")), first)
+        assertEquals(setOf("com.example.gone", "com.example.present"), store.all())
+
         val second = reconciler.reconcile(target)
 
-        assertEquals(ReconcileOutcome.Done(setOf("com.example.gone", "com.example.present")), first)
         assertEquals(ReconcileOutcome.Done(setOf("com.example.present")), second)
         assertEquals(setOf("com.example.present"), store.all())
         assertEquals(listOf(listOf("com.example.present")), suspender.suspendCalls)
@@ -236,6 +240,17 @@ class SuspensionReconcilerTest {
     }
 
     @Test
+    fun invalidNamesAreNeverSentToTheSuspender() = runTest {
+        state.installed += setOf("-rf", "a b", "com.example.valid")
+
+        val outcome = reconciler().reconcile(setOf("-rf", "a b", "com.example.valid"))
+
+        assertEquals(ReconcileOutcome.Done(setOf("com.example.valid")), outcome)
+        assertEquals(listOf(listOf("com.example.valid")), suspender.suspendCalls)
+        assertEquals(setOf("com.example.valid"), store.all())
+    }
+
+    @Test
     fun writeAheadBeforeSuspending() = runTest {
         state.installed += "com.example.one"
         var sawRecorded = false
@@ -257,7 +272,19 @@ class SuspensionReconcilerTest {
 
         val outcome = reconciler().reconcile(setOf("com.example.one"))
 
-        assertEquals(ReconcileOutcome.Done(setOf("com.example.one"), uncertain = true), outcome)
+        assertEquals(ReconcileOutcome.Done(emptySet(), uncertain = true), outcome)
+        assertEquals(setOf("com.example.one"), store.all())
+        assertFalse(state.isSuspended("com.example.one"))
+    }
+
+    @Test
+    fun blocked_excludesRecordedPackagesThatAreNotActuallySuspended() = runTest {
+        state.installed += "com.example.one"
+        suspender.suspendBehavior = { null }
+
+        val outcome = reconciler().reconcile(setOf("com.example.one")) as ReconcileOutcome.Done
+
+        assertEquals(emptySet<String>(), outcome.blocked)
         assertEquals(setOf("com.example.one"), store.all())
         assertFalse(state.isSuspended("com.example.one"))
     }
@@ -327,7 +354,8 @@ class SuspensionReconcilerTest {
 
         val first = reconciler.reconcile(emptySet())
 
-        assertEquals(ReconcileOutcome.Done(setOf("com.example.one")), first)
+        // Still recorded because the removal failed, but not actually suspended.
+        assertEquals(ReconcileOutcome.Done(emptySet()), first)
         assertEquals(setOf("com.example.one"), store.all())
         assertTrue(suspender.unsuspendCalls.isEmpty())
 
@@ -358,6 +386,21 @@ class SuspensionReconcilerTest {
         assertEquals(listOf(listOf("com.example.a")), suspender.suspendCalls)
         assertEquals(setOf("com.example.a"), store.all())
         assertFalse(state.isSuspended("com.example.b"))
+    }
+
+    @Test
+    fun unsuspendStillRuns_whenBudgetAlreadyExhausted() = runTest {
+        prefs.seed("com.example.old")
+        state.installed += setOf("com.example.old", "com.example.new")
+        state.suspended += "com.example.old"
+
+        val outcome = reconciler(budgetMs = 0).reconcile(setOf("com.example.new"))
+
+        assertEquals(ReconcileOutcome.Done(emptySet()), outcome)
+        assertEquals(listOf(listOf("com.example.old")), suspender.unsuspendCalls)
+        assertTrue(suspender.suspendCalls.isEmpty())
+        assertFalse(state.isSuspended("com.example.old"))
+        assertTrue(store.all().isEmpty())
     }
 
     @Test

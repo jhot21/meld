@@ -17,7 +17,14 @@ class BroadcastBlockedAppsNotifierTest {
     fun sendsOnceWithPermissionConstant() {
         notifier().onChanged(setOf("com.example.app"))
         assertEquals(1, sent.size)
-        assertEquals(BroadcastBlockedAppsNotifier.PERMISSION, sent.single().second)
+        assertEquals("me.jhot.meld.permission.READ_MODES", sent.single().second)
+    }
+
+    @Test
+    fun emptySetStillSends() {
+        notifier().onChanged(emptySet())
+        assertEquals(1, sent.size)
+        assertEquals("me.jhot.meld.permission.READ_MODES", sent.single().second)
     }
 
     @Test

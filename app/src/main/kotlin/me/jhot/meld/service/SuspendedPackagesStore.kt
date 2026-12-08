@@ -13,6 +13,7 @@ class SuspendedPackagesStore(private val prefs: SharedPreferences) {
     fun all(): Set<String> = prefs.getStringSet(KEY, emptySet()).orEmpty().toSet()
 
     /** Returns the commit() result; false means the record was not persisted. */
+    @Synchronized
     fun addAll(packages: Collection<String>): Boolean {
         val merged = all().toMutableSet()
         merged.addAll(packages)
@@ -20,6 +21,7 @@ class SuspendedPackagesStore(private val prefs: SharedPreferences) {
     }
 
     /** Returns the commit() result; false means the record was not persisted. */
+    @Synchronized
     fun removeAll(packages: Collection<String>): Boolean {
         val remaining = all().toMutableSet()
         remaining.removeAll(packages)

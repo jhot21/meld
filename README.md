@@ -256,8 +256,8 @@ The first state change after Meld's process starts always sends, even if the set
 not send one (read `modes` when you show a picker), and neither does the reset of active modes at
 device boot, which happens before any client could be listening.
 
-**Blocked-apps change broadcast.** After each suspend/unsuspend pass that changes the recorded set,
-Meld sends:
+**Blocked-apps change broadcast.** After a suspend/unsuspend pass completes and the set of suspended
+packages changed, Meld sends:
 
 | | |
 |---|---|

@@ -16,6 +16,17 @@ object PackageNames {
         name.isNotEmpty() && !name.startsWith('-') && VALID.matches(name)
 
     /**
+     * Returns [packages] split into chunks of [chunkSize] for one `pm` invocation each.
+     * Rejects the whole call when any name is invalid, so a bad name never yields a
+     * partial plan.
+     */
+    fun planChunks(packages: List<String>, chunkSize: Int): List<List<String>> {
+        val invalid = packages.filterNot(::isValid)
+        require(invalid.isEmpty()) { "Invalid package names: $invalid" }
+        return packages.chunked(chunkSize)
+    }
+
+    /**
      * Returns the packages whose reported state in [pmOutput] equals [suspended].
      * Unrelated lines (errors, headers) are ignored.
      */
