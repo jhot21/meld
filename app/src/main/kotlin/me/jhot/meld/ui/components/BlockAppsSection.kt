@@ -17,9 +17,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,8 +50,9 @@ fun BlockAppsSection(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current.applicationContext
-    val state by produceState<PickerState>(PickerState.Loading, context) {
-        value = withContext(Dispatchers.IO) {
+    var state by remember { mutableStateOf<PickerState>(PickerState.Loading) }
+    LaunchedEffect(context) {
+        val loaded = withContext(Dispatchers.IO) {
             try {
                 val denied = BlockDenyList(AndroidDenySource(context)).protectedSet()
                 if (denied == null) {
@@ -65,6 +66,7 @@ fun BlockAppsSection(
                 PickerState.Unavailable
             }
         }
+        state = loaded
     }
     var showPicker by remember { mutableStateOf(false) }
 
