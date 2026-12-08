@@ -24,7 +24,7 @@ object ShizukuGranter {
 
     private val serviceArgs = Shizuku.UserServiceArgs(
         ComponentName("me.jhot.meld", ShizukuService::class.java.name)
-    ).daemon(false).processNameSuffix("shizuku_service").version(1)
+    ).daemon(false).processNameSuffix("shizuku_service").version(2)
 
     fun isAvailable(): Boolean = try {
         Shizuku.pingBinder()
@@ -61,6 +61,24 @@ object ShizukuGranter {
         withShizukuService { it.putSettings(changes) }
 
     /**
+     * Binds the Shizuku UserService and suspends [packages] in chunks. Returns the
+     * packages `pm` confirmed suspended, or null if the call failed or timed out
+     * (an uncertain result, unlike an empty set which means nothing was confirmed).
+     */
+    suspend fun suspendPackages(packages: List<String>): Set<String>? =
+        withShizukuServiceResult { it.suspendPackages(packages).toSet() }
+
+    /**
+     * Binds the Shizuku UserService and unsuspends [packages] in chunks. Returns the
+     * packages `pm` confirmed unsuspended, or null if the call failed or timed out.
+     */
+    suspend fun unsuspendPackages(packages: List<String>): Set<String>? =
+        withShizukuServiceResult { it.unsuspendPackages(packages).toSet() }
+
+    /**
+     * Runs [block] against a bound service and returns its value, or null when the
+     * call failed, timed out or the service disconnected.
+     *
      * Acquires the lock, binds the Shizuku UserService, runs [block], then unbinds.
      *
      * Both bindUserService and unbindUserService are dispatched to the main thread via
@@ -71,13 +89,13 @@ object ShizukuGranter {
      * ensures both operations run as fresh main-looper messages, after the current iteration
      * completes.
      */
-    private suspend fun withShizukuService(block: (IShizukuService) -> Unit): Boolean =
+    private suspend fun <T> withShizukuServiceResult(block: (IShizukuService) -> T): T? =
         lock.withLock {
             var connection: ServiceConnection? = null
             var unbindPosted = false
             val result = runCatching {
                 withTimeout(SHIZUKU_TIMEOUT_MS) {
-                    suspendCancellableCoroutine { cont ->
+                    suspendCancellableCoroutine<T?> { cont ->
                         // Runs [block] at most once per connection. Shizuku delivers
                         // onServiceConnected to EVERY connection still registered for these
                         // serviceArgs whenever the service (re)connects. If a previous call's
@@ -97,17 +115,16 @@ object ShizukuGranter {
                                     }
                                     return
                                 }
-                                val success = try {
+                                val value = try {
                                     block(IShizukuService.Stub.asInterface(binder))
-                                    true
                                 } catch (e: Exception) {
-                                    false
+                                    null
                                 }
-                                if (cont.isActive) cont.resume(success)
+                                if (cont.isActive) cont.resume(value)
                             }
 
                             override fun onServiceDisconnected(name: ComponentName) {
-                                if (cont.isActive) cont.resume(false)
+                                if (cont.isActive) cont.resume(null)
                             }
                         }
                         connection = conn
@@ -125,7 +142,7 @@ object ShizukuGranter {
                             try {
                                 Shizuku.bindUserService(serviceArgs, conn)
                             } catch (e: Exception) {
-                                if (cont.isActive) cont.resume(false)
+                                if (cont.isActive) cont.resume(null)
                             }
                         }
                     }
@@ -138,6 +155,10 @@ object ShizukuGranter {
                     }
                 }
             }
-            result.getOrDefault(false)
+            result.getOrNull()
         }
+
+    /** Boolean wrapper for callers that only care whether [block] ran successfully. */
+    private suspend fun withShizukuService(block: (IShizukuService) -> Unit): Boolean =
+        withShizukuServiceResult { block(it) } != null
 }

@@ -82,11 +82,38 @@ class ShizukuService : IShizukuService.Stub() {
         }
     }
 
+    override fun suspendPackages(packages: List<String>): List<String> =
+        setSuspended(packages, suspended = true)
+
+    override fun unsuspendPackages(packages: List<String>): List<String> =
+        setSuspended(packages, suspended = false)
+
+    /**
+     * Rejects the whole call if any name is invalid: this runs as shell UID, so a
+     * name that looks like an option or contains shell metacharacters must never
+     * reach the command line. Packages are chunked at [SUSPEND_CHUNK_SIZE] per
+     * `pm` invocation, looped here so the caller pays one bind/unbind.
+     */
+    private fun setSuspended(packages: List<String>, suspended: Boolean): List<String> {
+        val invalid = packages.filterNot(PackageNames::isValid)
+        require(invalid.isEmpty()) { "Invalid package names: $invalid" }
+
+        val subcommand = if (suspended) "suspend" else "unsuspend"
+        val output = packages.chunked(SUSPEND_CHUNK_SIZE).joinToString("\n") { chunk ->
+            exec("pm", subcommand, *chunk.toTypedArray())
+        }
+        return PackageNames.parseConfirmed(output, suspended).toList()
+    }
+
     override fun destroy() {
         System.exit(0)
     }
 
     companion object {
+        // At most 50 packages per `pm suspend`/`pm unsuspend` invocation. The whole list is
+        // still handled inside one bind; this only bounds the time each child process takes.
+        private const val SUSPEND_CHUNK_SIZE = 50
+
         // Common output device type constants (AudioSystem / AudioManager).
         // These mirror the DEVICE_OUT_* values in android.media.AudioSystem.
         // We iterate all of them so whichever is currently active (wired headset,
