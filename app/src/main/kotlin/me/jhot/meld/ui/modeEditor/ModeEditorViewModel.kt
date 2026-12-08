@@ -112,6 +112,13 @@ class ModeEditorViewModel(
         _draft.update { it.copy(settings = settings, updatedAt = System.currentTimeMillis()) }
     }
 
+    fun toggleBlockedApp(packageName: String) {
+        val settings = _draft.value.settings
+        val current = settings.suspendedApps.orEmpty()
+        val next = (if (packageName in current) current - packageName else current + packageName).distinct()
+        updateSettings(settings.copy(suspendedApps = next.ifEmpty { null }))
+    }
+
     fun save() {
         if (nameConflict.value) return
         viewModelScope.launch {

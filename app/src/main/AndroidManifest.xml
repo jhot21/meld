@@ -12,6 +12,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Meld is sideloaded, so Play's QUERY_ALL_PACKAGES policy does not apply. Needed to list
+         launchable apps in the block picker and to resolve launcher/IME/dialer packages. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
     <!-- Guards the read-only mode query provider and the MODES_CHANGED broadcast. Dangerous so the
          owner approves each client app with a runtime prompt; signature is impossible because

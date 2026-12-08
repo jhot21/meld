@@ -1,5 +1,6 @@
 package me.jhot.meld.ui.modeEditor
 
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -10,11 +11,13 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import me.jhot.meld.data.model.Mode
+import me.jhot.meld.data.model.ModeSettings
 import me.jhot.meld.service.ModeRepository
 import me.jhot.meld.service.PermissionChecker
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -42,6 +45,7 @@ class ModeEditorViewModelTest {
             every { getAllModes() } returns flowOf(modes)
             every { getModeByIdNow(any()) } answers { modes.find { it.id == firstArg<Long>() } }
             every { getAllGroups() } returns flowOf(emptyList())
+            coEvery { getGroupsForMode(any()) } returns emptyList()
         }
         val permissionChecker = mockk<PermissionChecker> {
             every { canWriteSecureSettings() } returns false
@@ -148,5 +152,44 @@ class ModeEditorViewModelTest {
         vm.loadMode(1L)
         assertEquals(existing, vm.draft.value)
         assertEquals(false, vm.isNew)
+    }
+
+    @Test
+    fun defaultMode_isDefaultModeIsTrue_soSectionIsHidden() {
+        val defaultMode = Mode(id = 1L, name = "Default", isDefault = true, priority = 50)
+        val vm = viewModel(modes = listOf(defaultMode))
+        vm.loadMode(1L)
+        assertTrue(vm.isDefaultMode)
+    }
+
+    @Test
+    fun toggleBlockedApp_adds_thenRemoves() {
+        val vm = viewModel()
+        vm.toggleBlockedApp("com.example.one")
+        vm.toggleBlockedApp("com.example.two")
+        assertEquals(listOf("com.example.one", "com.example.two"), vm.draft.value.settings.suspendedApps)
+
+        vm.toggleBlockedApp("com.example.one")
+        assertEquals(listOf("com.example.two"), vm.draft.value.settings.suspendedApps)
+    }
+
+    @Test
+    fun toggleBlockedApp_keepsListDistinct() {
+        val vm = viewModel()
+        vm.updateSettings(ModeSettings(suspendedApps = listOf("com.example.one", "com.example.one")))
+
+        vm.toggleBlockedApp("com.example.two")
+
+        assertEquals(listOf("com.example.one", "com.example.two"), vm.draft.value.settings.suspendedApps)
+    }
+
+    @Test
+    fun toggleBlockedApp_toNullWhenListBecomesEmpty() {
+        val vm = viewModel()
+        vm.toggleBlockedApp("com.example.one")
+
+        vm.toggleBlockedApp("com.example.one")
+
+        assertNull(vm.draft.value.settings.suspendedApps)
     }
 }

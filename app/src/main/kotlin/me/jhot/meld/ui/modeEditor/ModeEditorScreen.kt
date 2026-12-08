@@ -47,6 +47,7 @@ import me.jhot.meld.data.model.ImmersiveMode
 import me.jhot.meld.data.model.LocationMode
 import me.jhot.meld.data.model.ModeSettings
 import me.jhot.meld.data.model.RingerMode
+import me.jhot.meld.ui.components.BlockAppsSection
 import me.jhot.meld.ui.components.ExclusivityGroupsSection
 import me.jhot.meld.ui.components.NullableSegmentedButtonRow
 import me.jhot.meld.ui.components.PrioritySlider
@@ -172,6 +173,16 @@ fun ModeEditorScreen(modeId: Long?, navController: NavController) {
                         selectedGroupIds = draftGroupIds,
                         onToggle = viewModel::toggleGroup,
                         onCreate = viewModel::createAndJoinGroup,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            if (!isDefaultMode) {
+                SettingsSection(title = "Block apps") {
+                    BlockAppsSection(
+                        selected = settings.suspendedApps.orEmpty(),
+                        onToggle = viewModel::toggleBlockedApp,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
