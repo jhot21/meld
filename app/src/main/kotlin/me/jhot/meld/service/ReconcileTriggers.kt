@@ -18,34 +18,41 @@ import rikka.shizuku.Shizuku
  * Debounces and coalesces the events that require a suspension reconciliation pass.
  *
  * All triggers pass through one conflated channel, so a burst collapses into at most one
- * extra pass. Passes requested before the user is unlocked (meld.db is unreadable then) are
- * remembered and replayed by [onUnlocked].
+ * extra pass. A pass requested before the user is unlocked (meld.db is unreadable then) is
+ * skipped; [onUnlocked] always triggers, so the unlock itself runs a pass.
  */
 class ReconcileTriggers(
     private val reconcile: suspend () -> Unit,
     private val scope: CoroutineScope,
     private val isUnlocked: () -> Boolean,
     private val debounceMs: Long = 500,
+    private val retryDelayMs: Long = 10_000,
+    private val maxRetries: Int = 3,
 ) {
     private val channel = Channel<Unit>(Channel.CONFLATED)
-
-    @Volatile
-    private var pendingUntilUnlock = false
 
     init {
         scope.launch {
             for (ignored in channel) {
-                delay(debounceMs)
-                if (!isUnlocked()) {
-                    pendingUntilUnlock = true
-                    continue
+                // Restart the quiet window for every trigger that arrives mid-debounce.
+                while (true) {
+                    delay(debounceMs)
+                    if (!channel.tryReceive().isSuccess) break
                 }
-                try {
-                    reconcile()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.e(TAG, "Reconciliation pass failed", e)
+                if (!isUnlocked()) continue
+                var failures = 0
+                while (true) {
+                    try {
+                        reconcile()
+                        break
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Reconciliation pass failed", e)
+                        failures++
+                        if (failures > maxRetries) break
+                        delay(retryDelayMs)
+                    }
                 }
             }
         }
@@ -56,10 +63,7 @@ class ReconcileTriggers(
     }
 
     fun onUnlocked() {
-        if (pendingUntilUnlock) {
-            pendingUntilUnlock = false
-            onTrigger()
-        }
+        onTrigger()
     }
 
     /** Registers the runtime receivers and Shizuku listeners. Untested Android glue. */
@@ -102,17 +106,8 @@ class ReconcileTriggers(
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
 
-        // These throw when Shizuku's binder is absent (e.g. before it is started).
-        try {
-            Shizuku.addBinderReceivedListenerSticky { onTrigger() }
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not register Shizuku binder listener", e)
-        }
-        try {
-            Shizuku.addRequestPermissionResultListener { _, _ -> onTrigger() }
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not register Shizuku permission listener", e)
-        }
+        Shizuku.addBinderReceivedListenerSticky { onTrigger() }
+        Shizuku.addRequestPermissionResultListener { _, _ -> onTrigger() }
     }
 
     private companion object {
