@@ -22,6 +22,10 @@ class BlockDenyListTest {
                 "net.dinglisch.android.taskerm",
                 "com.android.settings",
                 "com.android.systemui",
+                "com.google.android.packageinstaller",
+                "com.android.packageinstaller",
+                "com.google.android.permissioncontroller",
+                "com.android.permissioncontroller",
                 "com.example.ordinary",
             ),
         )
@@ -40,6 +44,14 @@ class BlockDenyListTest {
     @Test
     fun filter_returnsNull_whenSourceUnresolvable() {
         assertNull(denyList(FakeDenySource(null)).filter(listOf("com.example.ordinary")))
+        assertNull(denyList(FakeDenySource(null)).protectedSet())
+    }
+
+    @Test
+    fun protectedSet_isFixedUnionSource() {
+        val result = denyList(FakeDenySource(setOf("com.example.launcher"))).protectedSet()
+
+        assertEquals(BlockDenyList.FIXED + "com.example.launcher", result)
     }
 
     @Test

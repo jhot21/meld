@@ -165,6 +165,7 @@ class ModeResolverTest {
         val b = ModeSettings(suspendedApps = listOf("com.example.b", "com.example.c"))
         val result = a.mergeWith(b)
         assertEquals(setOf("com.example.a", "com.example.b", "com.example.c"), result.suspendedApps?.toSet())
+        assertEquals(listOf("com.example.a", "com.example.b", "com.example.c"), result.suspendedApps?.sorted())
     }
 
     @Test

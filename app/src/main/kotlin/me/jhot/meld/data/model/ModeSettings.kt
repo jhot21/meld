@@ -30,7 +30,11 @@ data class ModeSettings(
     val suspendedApps: List<String>? = null,
 )
 
-/** Merges two ModeSettings — non-null values in [other] win over values in [this]. */
+/**
+ * Merges two ModeSettings — non-null values in [other] win over values in [this], except
+ * [ModeSettings.suspendedApps], which is the distinct union of both sides (a mode can only
+ * add blocks).
+ */
 fun ModeSettings.mergeWith(other: ModeSettings) = ModeSettings(
     volumeNotification = other.volumeNotification ?: volumeNotification,
     volumeMedia = other.volumeMedia ?: volumeMedia,

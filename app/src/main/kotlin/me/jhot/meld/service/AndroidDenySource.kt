@@ -4,7 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.telecom.TelecomManager
+import android.util.Log
 import android.view.inputmethod.InputMethodManager
+
+private const val TAG = "AndroidDenySource"
 
 /** Resolves the packages that can take over the phone if they were suspended. */
 class AndroidDenySource(private val context: Context) : DenySource {
@@ -12,6 +15,7 @@ class AndroidDenySource(private val context: Context) : DenySource {
     override fun protectedPackages(): Set<String>? = try {
         resolve()
     } catch (e: Exception) {
+        Log.w(TAG, "Deny-list resolution failed; blocking disabled", e)
         null
     }
 
@@ -23,7 +27,10 @@ class AndroidDenySource(private val context: Context) : DenySource {
             0,
         ).mapNotNull { it.activityInfo?.packageName }.toSet()
         // Without a home handler the device may be unusable; refuse to guess.
-        if (homePackages.isEmpty()) return null
+        if (homePackages.isEmpty()) {
+            Log.w(TAG, "No HOME handler found; blocking disabled")
+            return null
+        }
 
         val inputMethodManager =
             context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
