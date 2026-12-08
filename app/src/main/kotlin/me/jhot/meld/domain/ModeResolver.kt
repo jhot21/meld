@@ -43,6 +43,6 @@ object ModeResolver {
 
     fun settingsFor(allModes: List<Mode>, effective: List<Mode>): ModeSettings {
         val defaultSettings = allModes.find { it.isDefault }?.settings ?: ModeSettings()
-        return effective.fold(defaultSettings) { acc, mode -> acc.mergeWith(mode.settings) }
+        return effective.fold(defaultSettings.withoutSuspendedApps()) { acc, mode -> acc.mergeWith(mode.settings) }
     }
 }

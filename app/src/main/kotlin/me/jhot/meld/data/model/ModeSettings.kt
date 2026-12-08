@@ -27,6 +27,7 @@ data class ModeSettings(
     val keyboardVibration: Boolean? = null,
     val batterySaver: Boolean? = null,
     val locationMode: LocationMode? = null,
+    val suspendedApps: List<String>? = null,
 )
 
 /** Merges two ModeSettings — non-null values in [other] win over values in [this]. */
@@ -49,7 +50,14 @@ fun ModeSettings.mergeWith(other: ModeSettings) = ModeSettings(
     keyboardVibration = other.keyboardVibration ?: keyboardVibration,
     batterySaver = other.batterySaver ?: batterySaver,
     locationMode = other.locationMode ?: locationMode,
+    suspendedApps = unionOrNull(suspendedApps, other.suspendedApps),
 )
+
+private fun unionOrNull(a: List<String>?, b: List<String>?): List<String>? =
+    if (a == null && b == null) null else (a.orEmpty() + b.orEmpty()).distinct()
+
+/** Clears [ModeSettings.suspendedApps], used to keep the Default mode from contributing any. */
+fun ModeSettings.withoutSuspendedApps(): ModeSettings = copy(suspendedApps = null)
 
 class ModeSettingsConverter {
     // NOTE: Gson silently nullifies unknown enum values during deserialization

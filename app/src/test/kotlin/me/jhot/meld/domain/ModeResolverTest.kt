@@ -160,6 +160,41 @@ class ModeResolverTest {
     }
 
     @Test
+    fun mergeWith_unionsSuspendedApps_distinct() {
+        val a = ModeSettings(suspendedApps = listOf("com.example.a", "com.example.b"))
+        val b = ModeSettings(suspendedApps = listOf("com.example.b", "com.example.c"))
+        val result = a.mergeWith(b)
+        assertEquals(setOf("com.example.a", "com.example.b", "com.example.c"), result.suspendedApps?.toSet())
+    }
+
+    @Test
+    fun mergeWith_nullAndNull_staysNull() {
+        val result = ModeSettings().mergeWith(ModeSettings())
+        assertNull(result.suspendedApps)
+    }
+
+    @Test
+    fun mergeWith_nullAndList_returnsList() {
+        val result = ModeSettings().mergeWith(ModeSettings(suspendedApps = listOf("com.example.a")))
+        assertEquals(listOf("com.example.a"), result.suspendedApps)
+    }
+
+    @Test
+    fun mergeWith_isOrderIndependent() {
+        val a = ModeSettings(suspendedApps = listOf("com.example.a", "com.example.b"))
+        val b = ModeSettings(suspendedApps = listOf("com.example.b", "com.example.c"))
+        assertEquals(a.mergeWith(b).suspendedApps?.toSet(), b.mergeWith(a).suspendedApps?.toSet())
+    }
+
+    @Test
+    fun settingsFor_ignoresDefaultModeSuspendedApps() {
+        val base = mode(1, 0, isDefault = true, settings = ModeSettings(suspendedApps = listOf("com.example.a")))
+        val work = mode(2, 50, settings = ModeSettings(suspendedApps = listOf("com.example.b")))
+        val result = ModeResolver.resolve(listOf(base, work), setOf(2L), emptyMap())
+        assertEquals(setOf("com.example.b"), result.suspendedApps?.toSet())
+    }
+
+    @Test
     fun settingsFor_matchesResolve() {
         val base = mode(1, 0, isDefault = true, settings = ModeSettings(volumeMedia = 3))
         val home = mode(2, 10, settings = ModeSettings(volumeMedia = 5, darkMode = true))

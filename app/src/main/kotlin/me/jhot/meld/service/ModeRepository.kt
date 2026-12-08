@@ -6,6 +6,7 @@ import me.jhot.meld.data.db.dao.ModeDao
 import me.jhot.meld.data.model.ActiveMode
 import me.jhot.meld.data.model.ExclusivityGroup
 import me.jhot.meld.data.model.Mode
+import me.jhot.meld.data.model.withoutSuspendedApps
 import me.jhot.meld.domain.ModeResolver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -157,7 +158,10 @@ class ModeRepository(
     }
 
     suspend fun importModes(modes: List<Mode>, modeGroupNames: Map<String, List<String>> = emptyMap()) = lock.withLock {
-        modeDao.replaceByName(modes)
+        val persisted = modes.map { mode ->
+            if (mode.isDefault) mode.copy(settings = mode.settings.withoutSuspendedApps()) else mode
+        }
+        modeDao.replaceByName(persisted)
         for (mode in modes) {
             val importedMode = modeDao.getByName(mode.name) ?: continue
             val groupIds = modeGroupNames[mode.name].orEmpty().map { exclusivityGroupDao.getOrCreateGroupByName(it) }

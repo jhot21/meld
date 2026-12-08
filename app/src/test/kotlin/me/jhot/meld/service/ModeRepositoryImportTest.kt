@@ -18,6 +18,7 @@ import me.jhot.meld.data.model.ModeSettings
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -109,6 +110,33 @@ class ModeRepositoryImportTest {
 
         assertFalse("cross refs for the overwritten mode must be gone", store.refs.value.any { it.modeId == work.id })
         assertTrue("group left with no members must be gone", store.groups.value.none { it.id == groupId })
+    }
+
+    @Test
+    fun importModes_stripsSuspendedAppsFromDefaultMode() = runTest {
+        val store = FakeStore()
+        val repo = storeRepository(store)
+
+        repo.importModes(
+            listOf(
+                Mode(
+                    name = "Default",
+                    isDefault = true,
+                    priority = 0,
+                    settings = ModeSettings(suspendedApps = listOf("com.example.a")),
+                ),
+                Mode(
+                    name = "Work",
+                    priority = 50,
+                    settings = ModeSettings(suspendedApps = listOf("com.example.b")),
+                ),
+            )
+        )
+
+        val default = store.modes.value.single { it.isDefault }
+        assertNull("Default mode must not carry suspendedApps", default.settings.suspendedApps)
+        val work = store.modes.value.single { it.name == "Work" }
+        assertEquals(listOf("com.example.b"), work.settings.suspendedApps)
     }
 
     @Test
