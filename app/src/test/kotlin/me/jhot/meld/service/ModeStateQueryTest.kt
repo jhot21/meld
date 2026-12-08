@@ -10,6 +10,7 @@ import me.jhot.meld.data.model.Mode
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -23,9 +24,13 @@ class ModeStateQueryTest {
         scope.cancel()
     }
 
-    private fun query(enabled: Boolean = true) = ModeStateQuery(
+    private fun query(
+        enabled: Boolean = true,
+        blocked: () -> Collection<String> = { emptyList() },
+    ) = ModeStateQuery(
         ModeRepository(store.modeDao, store.activeDao, store.groupDao, mockk(relaxed = true), scope),
         isSharingEnabled = { enabled },
+        blocked = blocked,
     )
 
     @Test
@@ -73,5 +78,39 @@ class ModeStateQueryTest {
     fun sharingDisabled_throwsSecurityException() = runTest {
         val result = runCatching { query(enabled = false).names("modes") }
         assertEquals(SecurityException::class, result.exceptionOrNull()!!::class)
+    }
+
+    @Test
+    fun blocked_returnsSortedPackages() = runTest {
+        val blocked = { listOf("com.example.zebra", "com.example.alpha") }
+        assertEquals(listOf("com.example.alpha", "com.example.zebra"), query(blocked = blocked).names("blocked"))
+    }
+
+    @Test
+    fun blocked_emptyWhenNone() = runTest {
+        assertEquals(emptyList<String>(), query().names("blocked"))
+    }
+
+    @Test
+    fun blocked_throwsSecurityException_whenSharingDisabled() = runTest {
+        val result = runCatching {
+            query(enabled = false, blocked = { listOf("com.example.app") }).names("blocked")
+        }
+        assertEquals(SecurityException::class, result.exceptionOrNull()!!::class)
+    }
+
+    @Test
+    fun blocked_propagatesException_whenSourceThrows() = runTest {
+        val boom = IllegalStateException("store unreadable")
+        val result = runCatching { query(blocked = { throw boom }).names("blocked") }
+        assertSame(boom, result.exceptionOrNull())
+    }
+
+    @Test
+    fun columnFor_blocked_isPackage_andOthersAreName() {
+        assertEquals("package", ModeStateQuery.columnFor("blocked"))
+        assertEquals("name", ModeStateQuery.columnFor("modes"))
+        assertEquals("name", ModeStateQuery.columnFor("active"))
+        assertEquals("name", ModeStateQuery.columnFor("unknown"))
     }
 }

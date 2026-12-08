@@ -12,13 +12,14 @@ import me.jhot.meld.MeldApplication
 /**
  * Read-only mode state for other apps, guarded by `readPermission` in the manifest.
  *
- * `content://<applicationId>.state/modes` lists all non-default mode names;
- * `content://<applicationId>.state/active` lists the names of modes currently in effect.
- * Both return one column, [COLUMN_NAME].
+ * `content://<applicationId>.state/modes` lists all non-default mode names in column
+ * [ModeStateQuery.COLUMN_NAME]; `.../active` lists the names of modes currently in effect in the
+ * same column; `.../blocked` lists the packages Meld has actually suspended in column
+ * [ModeStateQuery.COLUMN_PACKAGE].
  *
- * If the database cannot be read (for example before the first unlock) this throws instead of
+ * If the state cannot be read (for example before the first unlock) this throws instead of
  * returning an empty cursor, so a client keeps its last known state rather than reading "nothing
- * active".
+ * active" or "nothing blocked".
  */
 class ModeStateProvider : ContentProvider() {
 
@@ -32,9 +33,13 @@ class ModeStateProvider : ContentProvider() {
         sortOrder: String?,
     ): Cursor {
         val path = uri.pathSegments.singleOrNull() ?: throw IllegalArgumentException("Unknown URI: $uri")
-        val repo = (context!!.applicationContext as MeldApplication).modeRepository
+        val app = context!!.applicationContext as MeldApplication
         // The permission is the gate in the prompt flow, so the query itself is always allowed.
-        val query = ModeStateQuery(repo, isSharingEnabled = { true })
+        val query = ModeStateQuery(
+            repo = app.modeRepository,
+            isSharingEnabled = { true },
+            blocked = { app.suspendedPackagesStore.all() },
+        )
         val names = try {
             runBlocking(Dispatchers.IO) { query.names(path) }
         } catch (e: SecurityException) {
@@ -42,7 +47,7 @@ class ModeStateProvider : ContentProvider() {
         } catch (e: Exception) {
             throw IllegalStateException("Mode state unavailable", e)
         } ?: throw IllegalArgumentException("Unknown URI: $uri")
-        return MatrixCursor(arrayOf(COLUMN_NAME), names.size).also { cursor ->
+        return MatrixCursor(arrayOf(ModeStateQuery.columnFor(path)), names.size).also { cursor ->
             names.forEach { cursor.addRow(arrayOf<Any>(it)) }
         }
     }
@@ -56,8 +61,4 @@ class ModeStateProvider : ContentProvider() {
 
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int =
         throw UnsupportedOperationException("read-only")
-
-    companion object {
-        const val COLUMN_NAME = "name"
-    }
 }

@@ -25,7 +25,7 @@ import me.jhot.meld.receiver.NtfyReceiver
 import me.jhot.meld.service.AndroidDenySource
 import me.jhot.meld.service.AndroidPackageState
 import me.jhot.meld.service.BlockDenyList
-import me.jhot.meld.service.BlockedAppsNotifier
+import me.jhot.meld.service.BroadcastBlockedAppsNotifier
 import me.jhot.meld.service.BroadcastModesChangedNotifier
 import me.jhot.meld.service.ImportExportService
 import me.jhot.meld.service.MeldForegroundService
@@ -81,8 +81,10 @@ class MeldApplication : Application() {
         )
     }
 
-    /** Task 8 replaces this with the broadcast notifier. */
-    private val blockedAppsNotifier = BlockedAppsNotifier { }
+    private val blockedAppsNotifier = BroadcastBlockedAppsNotifier(
+        isSharingEnabled = { true },
+        send = { intent, permission -> sendBroadcast(intent, permission) },
+    )
 
     val settingsApplier: SettingsApplier by lazy {
         SettingsApplier(

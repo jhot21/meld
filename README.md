@@ -207,9 +207,9 @@ adb shell am broadcast -a meld.intent.SET_MODE --es mode "Focus" --ez active fal
 
 ## Reading Meld's state from another app
 
-Other apps can read which modes exist and which are in effect, and be told when that changes. Access
-is read-only and needs the `me.jhot.meld.permission.READ_MODES` permission, which you approve with a
-one-time prompt.
+Other apps can read which modes exist, which are in effect, and which apps Meld has blocked, and be
+told when that changes. Access is read-only and needs the `me.jhot.meld.permission.READ_MODES`
+permission, which you approve with a one-time prompt.
 
 **Permission.** A client declares `<uses-permission android:name="me.jhot.meld.permission.READ_MODES" />`
 and requests it at runtime (`requestPermissions`). Android shows an Allow / Don't allow prompt. The
@@ -221,18 +221,24 @@ reinstalled or relaunched before it can request it. Without the grant, queries t
 any that lost their [exclusivity group](#exclusivity-groups) to a higher-priority mode. The Default
 (baseline) mode is never listed.
 
-**Query.** Authority `me.jhot.meld.state` (your `applicationId` + `.state`), one column, `name`:
+**Query.** Authority `me.jhot.meld.state` (your `applicationId` + `.state`):
 
-| URI | Rows |
-|-----|------|
-| `content://me.jhot.meld.state/modes` | every non-default mode name, alphabetical |
-| `content://me.jhot.meld.state/active` | names of modes in effect, alphabetical; no rows when none |
+| URI | Column | Rows |
+|-----|--------|------|
+| `content://me.jhot.meld.state/modes` | `name` | every non-default mode name, alphabetical |
+| `content://me.jhot.meld.state/active` | `name` | names of modes in effect, alphabetical; no rows when none |
+| `content://me.jhot.meld.state/blocked` | `package` | packages Meld has actually suspended, alphabetical; no rows when none |
 
-Names are case-sensitive and are the same identifier `meld.intent.SET_MODE` uses. If Meld cannot be
-queried (for example before the device is first unlocked, when Android does not start the provider,
-or when Meld is not installed) you get a `null` cursor or an exception, never an empty result. Treat
-both as "unknown" and keep your last known state; do not write `cursor ?: emptyList()`. The first query can start Meld's process, which
-shows Meld's background-service notification.
+Mode names are case-sensitive and are the same identifier `meld.intent.SET_MODE` uses.
+
+`/blocked` reports the recorded set, not the desired set: the apps Meld has actually suspended, which
+is also exactly what it will later unsuspend. Apps that active modes ask to block but that Meld has
+not suspended (for example because Shizuku is down) are not listed. If Meld cannot be queried (for
+example before the device is first unlocked, when Android does not start the provider, or when Meld
+is not installed) you get a `null` cursor or an exception, never an empty result. Treat both as
+"unknown" and keep your last known state; do not write `cursor ?: emptyList()`. This matters most
+for `/blocked`, where treating an empty result as real would make a launcher un-hide everything. The
+first query can start Meld's process, which shows Meld's background-service notification.
 
 **Change broadcast.** Whenever the set of modes in effect changes (from any source: the app, intents,
 ntfy, Tasker, priority or group edits, deleting a mode, import), Meld sends:
@@ -249,6 +255,21 @@ arrives, and read the provider when your process starts, since a stopped process
 The first state change after Meld's process starts always sends, even if the set did not change. Adding, renaming or deleting an inactive mode does
 not send one (read `modes` when you show a picker), and neither does the reset of active modes at
 device boot, which happens before any client could be listening.
+
+**Blocked-apps change broadcast.** After each suspend/unsuspend pass that changes the recorded set,
+Meld sends:
+
+| | |
+|---|---|
+| Action | `meld.intent.BLOCKED_APPS_CHANGED` |
+| Extra `packages` | `String[]` of suspended package names, alphabetical, empty array when none |
+
+It is sent only when such a pass changes the set, never when a mode changes, so a launcher never
+hides an app that is not blocked yet. Delivery rules and permission are the same as for
+`MODES_CHANGED`: re-query the provider when it arrives.
+
+A launcher can alternatively read `ApplicationInfo.FLAG_SUSPENDED` or use `LauncherApps` callbacks,
+but those also cover apps suspended by other tools, not just Meld's recorded set.
 
 ## Building from Source
 
