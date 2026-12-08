@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import me.jhot.meld.MeldApplication
 import me.jhot.meld.service.MeldForegroundService
+import me.jhot.meld.service.clearThenTrigger
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -23,7 +24,10 @@ class BootReceiver : BroadcastReceiver() {
         app.applicationScope.launch(Dispatchers.IO) {
             try {
                 withTimeout(15_000L) {
-                    app.activeDatabase.activeModeDao().clearAll()
+                    clearThenTrigger(
+                        clear = { app.activeDatabase.activeModeDao().clearAll() },
+                        trigger = { app.reconcileTriggers.onTrigger() },
+                    )
                 }
             } catch (e: TimeoutCancellationException) {
                 Log.w("BootReceiver", "Boot cleanup timed out")

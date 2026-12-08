@@ -47,6 +47,7 @@ class MeldForegroundService : Service() {
             buildNotification(buildNotificationBody(emptyList())),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
         )
+        app.reconcileTriggers.onTrigger()
         serviceScope.launch {
             combine(repo.modesWithActiveState, app.settingsApplier.blockingUnavailable) { modes, unavailable ->
                 modes to unavailable

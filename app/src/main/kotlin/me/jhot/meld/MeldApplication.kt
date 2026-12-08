@@ -32,6 +32,7 @@ import me.jhot.meld.service.MeldForegroundService
 import me.jhot.meld.service.ModeRepository
 import me.jhot.meld.service.OverrideSessionStore
 import me.jhot.meld.service.PermissionChecker
+import me.jhot.meld.service.ReconcileTriggers
 import me.jhot.meld.service.SettingsApplier
 import me.jhot.meld.service.ShizukuGranter
 import me.jhot.meld.service.ShizukuPackageSuspender
@@ -120,6 +121,14 @@ class MeldApplication : Application() {
         ImportExportService(database.modeDao(), database.exclusivityGroupDao(), this)
     }
 
+    val reconcileTriggers: ReconcileTriggers by lazy {
+        ReconcileTriggers(
+            reconcile = { modeRepository.resolveAndApply() },
+            scope = applicationScope,
+            isUnlocked = { getSystemService(UserManager::class.java)!!.isUserUnlocked },
+        )
+    }
+
     /**
      * Nothing opens the database here: the flow is cold, so [database] is only touched once the
      * publisher collects it, which happens after the user is unlocked.
@@ -160,6 +169,7 @@ class MeldApplication : Application() {
         )
         TaskerBridge(this, applicationScope).start()
         startShortcutPublisherWhenUnlocked()
+        reconcileTriggers.start(this)
     }
 
     /**
