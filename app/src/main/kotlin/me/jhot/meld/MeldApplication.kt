@@ -28,6 +28,7 @@ import me.jhot.meld.service.OverrideSessionStore
 import me.jhot.meld.service.PermissionChecker
 import me.jhot.meld.service.SettingsApplier
 import me.jhot.meld.service.ShizukuGranter
+import me.jhot.meld.service.SuspendedPackagesStore
 import me.jhot.meld.shortcut.AndroidShortcutGateway
 import me.jhot.meld.shortcut.ShortcutPublisher
 import me.jhot.meld.tasker.TaskerBridge
@@ -46,6 +47,14 @@ class MeldApplication : Application() {
     val activeDatabase: ActiveDatabase by lazy {
         val deviceContext = createDeviceProtectedStorageContext()
         Room.databaseBuilder(deviceContext, ActiveDatabase::class.java, "active.db").build()
+    }
+
+    /** Device-protected storage — the suspension record must be readable before user unlock. */
+    val suspendedPackagesStore: SuspendedPackagesStore by lazy {
+        SuspendedPackagesStore(
+            createDeviceProtectedStorageContext()
+                .getSharedPreferences("meld_suspended", Context.MODE_PRIVATE),
+        )
     }
 
     val overrideSessionStore: OverrideSessionStore by lazy {
