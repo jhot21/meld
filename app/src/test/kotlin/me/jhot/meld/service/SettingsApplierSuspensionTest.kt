@@ -335,6 +335,24 @@ class SettingsApplierSuspensionTest {
     }
 
     @Test
+    fun retryDelay_isCappedAtFiveMinutes() = runTest {
+        val reconciler = mockk<SuspensionReconciler>(relaxed = true)
+        coEvery { reconciler.reconcile(any()) } returns ReconcileOutcome.Done(emptySet(), uncertain = true)
+        val retries = mutableListOf<Long>()
+        val applier = applier(reconciler, scheduleRetry = { retries += it })
+
+        repeat(8) {
+            applier.apply(ModeSettings())
+            runCurrent()
+        }
+
+        assertEquals(
+            listOf(10_000L, 20_000L, 40_000L, 80_000L, 160_000L, 300_000L, 300_000L, 300_000L),
+            retries,
+        )
+    }
+
+    @Test
     fun initialState_isUnavailable_whenRecordNonEmptyAndNoShizuku() = runTest {
         val reconciler = mockk<SuspensionReconciler>(relaxed = true)
         val applier = applier(

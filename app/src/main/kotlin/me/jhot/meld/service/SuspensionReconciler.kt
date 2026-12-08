@@ -15,7 +15,10 @@ interface PackageState {
 }
 
 sealed interface ReconcileOutcome {
-    /** [uncertain] is true when a suspender call returned null during the pass. */
+    /**
+     * [uncertain] is true when a suspender call returned null, when a result is still inside
+     * the grace window, or when an unsuspend was not confirmed.
+     */
     data class Done(
         val blocked: Set<String>,
         val suspensionSkipped: Boolean = false,
@@ -37,7 +40,8 @@ sealed interface ReconcileOutcome {
  * a residual risk: the package could still be suspended at the platform level and reappear later.
  * A desired package already suspended by another tool is never adopted.
  *
- * [missingPasses] is only touched from [reconcile], which a single consumer drives.
+ * [missingPasses] and [uncertainUntil] are only touched from [reconcile], which a single
+ * consumer drives.
  */
 class SuspensionReconciler(
     private val store: SuspendedPackagesStore,
@@ -55,9 +59,14 @@ class SuspensionReconciler(
     /**
      * Packages whose last suspender call returned null, mapped to the end of their grace
      * period. A late `pm suspend` can land after its timeout, so a record must not be dropped
-     * merely because the package does not look suspended yet.
+     * merely because the package does not look suspended yet. The record is seeded into this
+     * map on the first pass of a new instance, since a suspend may have landed just before
+     * process death.
      */
     private val uncertainUntil = mutableMapOf<String, Long>()
+
+    /** Whether the record has been seeded into [uncertainUntil] on this instance's first pass. */
+    private var seeded = false
 
     init {
         require(chunkSize > 0) { "chunkSize must be positive" }
@@ -67,13 +76,20 @@ class SuspensionReconciler(
     suspend fun reconcile(target: Set<String>): ReconcileOutcome {
         val start = clock()
         uncertainUntil.entries.removeAll { it.value <= start }
+        val recorded = store.all()
+        if (!seeded) {
+            seeded = true
+            // A suspend that landed just before process death is in the record but may not be
+            // visible in the package state yet; give it the same grace as a timed-out call.
+            val until = start + UNCERTAIN_GRACE_MS
+            recorded.forEach { pkg -> if (pkg !in uncertainUntil) uncertainUntil[pkg] = until }
+        }
         val filtered = denyList.filter(target)
         val suspensionSkipped = filtered == null
         // Fail open: when the deny-list cannot be resolved, block nothing but still release
         // everything Meld owns. Never leave a package stuck behind an unresolvable policy.
         val desired = filtered.orEmpty().filter(PackageNames::isValid).toSet()
 
-        val recorded = store.all()
         val missing = confirmMissing(recorded)
         if (missing.isNotEmpty()) {
             store.removeAll(missing)
@@ -137,7 +153,7 @@ class SuspensionReconciler(
         return missing
     }
 
-    /** Returns true when an unsuspend call returned null (an uncertain result). */
+    /** Returns true when an unsuspend result is uncertain (null, or not confirmed by the state). */
     private suspend fun unsuspend(recorded: Set<String>, desired: Set<String>, missing: Set<String>): Boolean {
         val candidates = (recorded - desired)
             .filter { it !in missing && state.isInstalled(it) }
@@ -176,6 +192,11 @@ class SuspensionReconciler(
                 store.removeAll(removable)
                 removable.forEach(uncertainUntil::remove)
             }
+        }
+        // A non-null result that omitted a package (e.g. pm printed an error) leaves it
+        // suspended with no confirmation; schedule another pass instead of giving up on it.
+        if ((recorded - desired).any { state.isInstalled(it) && state.isSuspended(it) }) {
+            uncertain = true
         }
         return uncertain
     }

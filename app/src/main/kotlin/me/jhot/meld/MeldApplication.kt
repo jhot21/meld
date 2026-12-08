@@ -94,23 +94,29 @@ class MeldApplication : Application() {
     private var retryJob: Job? = null
 
     private fun scheduleSuspensionRetry(delayMs: Long) {
-        retryJob?.cancel()
-        val job = applicationScope.launch(start = CoroutineStart.LAZY) {
-            try {
-                delay(delayMs)
+        synchronized(this) {
+            retryJob?.cancel()
+            val job = applicationScope.launch(start = CoroutineStart.LAZY) {
                 try {
-                    modeRepository.resolveAndApply()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.e(TAG, "Suspension retry failed", e)
+                    delay(delayMs)
+                    try {
+                        modeRepository.resolveAndApply()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Suspension retry failed", e)
+                        // The retry itself failed, so fall back to a timer-driven revisit.
+                        reconcileTriggers.onTrigger()
+                    }
+                } finally {
+                    synchronized(this@MeldApplication) {
+                        if (retryJob === coroutineContext[Job]) retryJob = null
+                    }
                 }
-            } finally {
-                if (retryJob === coroutineContext[Job]) retryJob = null
             }
+            retryJob = job
+            job.start()
         }
-        retryJob = job
-        job.start()
     }
 
     val settingsApplier: SettingsApplier by lazy {

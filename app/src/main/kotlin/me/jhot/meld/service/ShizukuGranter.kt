@@ -118,12 +118,9 @@ object ShizukuGranter {
                                 // The call already timed out or was cancelled: running the
                                 // block now would apply a result nobody is waiting for, and a
                                 // late suspend could land after the reconciler stopped tracking it.
+                                // The cancellation handler has already posted the unbind; posting
+                                // another could tear down a service a later call just bound.
                                 if (!cont.isActive) {
-                                    mainHandler.post {
-                                        connection?.let {
-                                            try { Shizuku.unbindUserService(serviceArgs, it, true) } catch (_: Exception) {}
-                                        }
-                                    }
                                     return
                                 }
                                 val value = try {

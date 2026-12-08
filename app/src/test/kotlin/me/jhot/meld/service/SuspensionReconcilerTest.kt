@@ -181,8 +181,12 @@ class SuspensionReconcilerTest {
     fun dropsRecordedPackageThatIsNoLongerSuspended() = runTest {
         prefs.seed("com.example.gone")
         state.installed += "com.example.gone"
+        val reconciler = reconciler()
 
-        val outcome = reconciler().reconcile(emptySet())
+        // A fresh instance keeps the record for the grace window: a late suspend may still land.
+        reconciler.reconcile(emptySet())
+        now = 15_001L
+        val outcome = reconciler.reconcile(emptySet())
 
         assertEquals(ReconcileOutcome.Done(emptySet()), outcome)
         assertTrue(store.all().isEmpty())
@@ -347,17 +351,17 @@ class SuspensionReconcilerTest {
 
     @Test
     fun removalCommitFailure_doesNotThrow() = runTest {
-        prefs.seed("com.example.one")
         state.installed += "com.example.one"
-        prefs.failCommit = true
         val reconciler = reconciler()
+        reconciler.reconcile(setOf("com.example.one"))
+        prefs.failCommit = true
 
         val first = reconciler.reconcile(emptySet())
 
         // Still recorded because the removal failed, but not actually suspended.
         assertEquals(ReconcileOutcome.Done(emptySet()), first)
         assertEquals(setOf("com.example.one"), store.all())
-        assertTrue(suspender.unsuspendCalls.isEmpty())
+        assertEquals(1, suspender.unsuspendCalls.size)
 
         prefs.failCommit = false
         val second = reconciler.reconcile(emptySet())
@@ -495,5 +499,69 @@ class SuspensionReconcilerTest {
         assertTrue(store.all().isEmpty())
         assertFalse(state.isSuspended("com.example.one"))
         assertEquals(1, suspender.unsuspendCalls.size)
+    }
+
+    @Test
+    fun freshReconciler_keepsSeededRecordInsideGrace() = runTest {
+        prefs.seed("com.example.one")
+        state.installed += "com.example.one"
+        val reconciler = reconciler()
+
+        val first = reconciler.reconcile(emptySet()) as ReconcileOutcome.Done
+
+        assertTrue(first.uncertain)
+        assertEquals(setOf("com.example.one"), store.all())
+
+        now = 15_001L
+        val second = reconciler.reconcile(emptySet())
+
+        assertEquals(ReconcileOutcome.Done(emptySet()), second)
+        assertTrue(store.all().isEmpty())
+    }
+
+    @Test
+    fun freshReconciler_stillUnsuspendsSuspendedRecordImmediately() = runTest {
+        prefs.seed("com.example.one")
+        state.installed += "com.example.one"
+        state.suspended += "com.example.one"
+
+        val outcome = reconciler().reconcile(emptySet())
+
+        assertEquals(ReconcileOutcome.Done(emptySet()), outcome)
+        assertEquals(listOf(listOf("com.example.one")), suspender.unsuspendCalls)
+        assertFalse(state.isSuspended("com.example.one"))
+        assertTrue(store.all().isEmpty())
+    }
+
+    @Test
+    fun unsuspendNotConfirmed_setsUncertain() = runTest {
+        state.installed += "com.example.one"
+        val reconciler = reconciler()
+        // Own the package with a confirmed suspend first, so no grace masks the failed unsuspend.
+        reconciler.reconcile(setOf("com.example.one"))
+        suspender.unsuspendBehavior = { emptySet() }
+
+        val outcome = reconciler.reconcile(emptySet())
+
+        assertEquals(ReconcileOutcome.Done(setOf("com.example.one"), uncertain = true), outcome)
+        assertEquals(setOf("com.example.one"), store.all())
+        assertTrue(state.isSuspended("com.example.one"))
+    }
+
+    @Test
+    fun graceExpiry_dropsRecordWhenNeverSuspended() = runTest {
+        state.installed += "com.example.one"
+        suspender.suspendBehavior = { null }
+        val reconciler = reconciler()
+
+        val failed = reconciler.reconcile(setOf("com.example.one"))
+        assertEquals(ReconcileOutcome.Done(emptySet(), uncertain = true), failed)
+
+        now = 15_001L
+        val expired = reconciler.reconcile(emptySet())
+
+        assertEquals(ReconcileOutcome.Done(emptySet()), expired)
+        assertTrue(store.all().isEmpty())
+        assertTrue(suspender.unsuspendCalls.isEmpty())
     }
 }

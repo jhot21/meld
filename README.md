@@ -132,13 +132,15 @@ Blocking requires [Shizuku](https://shizuku.rikka.app/) running and granted. It 
 WRITE_SECURE_SETTINGS. If Shizuku is not running, the rest of the mode still applies and the
 notification says app blocking is unavailable.
 
-Essential apps can never be blocked and do not appear in the picker: the launcher, keyboard,
-dialer, Settings, System UI, Shizuku, Tasker, Meld, and the package installer. The Default mode
-cannot block apps.
+Meld refuses to block essential apps, which do not appear in the picker: the launcher,
+keyboard, dialer, Settings, System UI, Shizuku, Tasker, Meld, and the package installer (the
+installer, settings and permission handlers are looked up on the device, so unusual ROMs may
+differ). The Default mode cannot block apps.
 
 Active modes are cleared at boot, so after a reboot apps stay blocked until Shizuku is running
 again (started over ADB). Meld then releases them automatically. Meld only unblocks apps it
-blocked itself.
+blocked itself (apps another tool suspended at the same moment Meld suspends them cannot be
+told apart).
 
 ## Usage from Tasker
 
