@@ -15,11 +15,17 @@ import androidx.room.Room
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import me.jhot.meld.data.db.ActiveDatabase
 import me.jhot.meld.data.db.MeldDatabase
 import me.jhot.meld.receiver.NtfyReceiver
+import me.jhot.meld.service.AndroidDenySource
+import me.jhot.meld.service.AndroidPackageState
+import me.jhot.meld.service.BlockDenyList
+import me.jhot.meld.service.BlockedAppsNotifier
 import me.jhot.meld.service.BroadcastModesChangedNotifier
 import me.jhot.meld.service.ImportExportService
 import me.jhot.meld.service.MeldForegroundService
@@ -28,7 +34,9 @@ import me.jhot.meld.service.OverrideSessionStore
 import me.jhot.meld.service.PermissionChecker
 import me.jhot.meld.service.SettingsApplier
 import me.jhot.meld.service.ShizukuGranter
+import me.jhot.meld.service.ShizukuPackageSuspender
 import me.jhot.meld.service.SuspendedPackagesStore
+import me.jhot.meld.service.SuspensionReconciler
 import me.jhot.meld.shortcut.AndroidShortcutGateway
 import me.jhot.meld.shortcut.ShortcutPublisher
 import me.jhot.meld.tasker.TaskerBridge
@@ -63,8 +71,35 @@ class MeldApplication : Application() {
 
     val permissionChecker: PermissionChecker by lazy { PermissionChecker(this) }
 
+    val suspensionReconciler: SuspensionReconciler by lazy {
+        SuspensionReconciler(
+            suspendedPackagesStore,
+            ShizukuPackageSuspender(),
+            AndroidPackageState(this),
+            BlockDenyList(AndroidDenySource(this)),
+        )
+    }
+
+    /** Task 8 replaces this with the broadcast notifier. */
+    private val blockedAppsNotifier = BlockedAppsNotifier { }
+
     val settingsApplier: SettingsApplier by lazy {
-        SettingsApplier(this, permissionChecker, overrideSessionStore, applicationScope)
+        SettingsApplier(
+            this,
+            permissionChecker,
+            overrideSessionStore,
+            applicationScope,
+            suspensionReconciler,
+            hasShizuku = { ShizukuGranter.hasPermission() },
+            recordedPackages = { suspendedPackagesStore.all() },
+            onBlockedChanged = { blockedAppsNotifier.onChanged(it) },
+            scheduleRetry = { delayMs ->
+                applicationScope.launch {
+                    delay(delayMs)
+                    modeRepository.resolveAndApply()
+                }
+            },
+        )
     }
 
     val modeRepository: ModeRepository by lazy {

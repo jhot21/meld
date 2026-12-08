@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import me.jhot.meld.MainActivity
 import me.jhot.meld.MeldApplication
@@ -20,7 +21,8 @@ import me.jhot.meld.R
 class MeldForegroundService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val repo get() = (applicationContext as MeldApplication).modeRepository
+    private val app get() = applicationContext as MeldApplication
+    private val repo get() = app.modeRepository
     private val notificationManager get() = getSystemService(NotificationManager::class.java)!! // Non-null: minSdk 31 guarantees NotificationManager is always available.
 
     private val tapPendingIntent by lazy {
@@ -46,8 +48,13 @@ class MeldForegroundService : Service() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
         )
         serviceScope.launch {
-            repo.modesWithActiveState.collect { modes ->
-                notificationManager.notify(NOTIFICATION_ID, buildNotification(buildNotificationBody(modes)))
+            combine(repo.modesWithActiveState, app.settingsApplier.blockingUnavailable) { modes, unavailable ->
+                modes to unavailable
+            }.collect { (modes, unavailable) ->
+                notificationManager.notify(
+                    NOTIFICATION_ID,
+                    buildNotification(buildNotificationBody(modes, unavailable)),
+                )
             }
         }
     }

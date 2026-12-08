@@ -8,20 +8,35 @@ import android.provider.Settings
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import me.jhot.meld.data.model.*
 
 private const val TAG = "SettingsApplier"
 private const val KEY_KEYBOARD_VIBRATION = "keyboard_vibration_enabled"
+private const val SUSPENSION_RETRY_MS = 10_000L
 
 class SettingsApplier(
     private val context: Context,
     private val permissionChecker: PermissionChecker,
     private val overrideSessionStore: OverrideSessionStore,
     private val applicationScope: CoroutineScope,
+    private val reconciler: SuspensionReconciler,
+    private val hasShizuku: () -> Boolean,
+    private val recordedPackages: () -> Set<String>,
+    private val onBlockedChanged: (Set<String>) -> Unit,
+    private val scheduleRetry: (Long) -> Unit,
 ) {
     private val pendingSecureSettings = Channel<List<SettingChange>>(Channel.CONFLATED)
     private val pendingMediaVolume = Channel<Int>(Channel.CONFLATED)
+    private val pendingSuspendedPackages = Channel<Set<String>>(Channel.CONFLATED)
+
+    private val _blockingUnavailable = MutableStateFlow(false)
+
+    /** True while apps are wanted blocked or still recorded but Shizuku cannot apply the change. */
+    val blockingUnavailable: StateFlow<Boolean> = _blockingUnavailable.asStateFlow()
 
     init {
         applicationScope.launch {
@@ -44,6 +59,27 @@ class SettingsApplier(
                 }
             }
         }
+        applicationScope.launch {
+            // Seed from the record before the first pass so a no-op reconcile does not notify.
+            var lastNotified: Set<String>? = null
+            for (target in pendingSuspendedPackages) {
+                try {
+                    if (lastNotified == null) lastNotified = recordedPackages()
+                    when (val outcome = reconciler.reconcile(target)) {
+                        is ReconcileOutcome.Done -> {
+                            if (outcome.blocked != lastNotified) {
+                                onBlockedChanged(outcome.blocked)
+                                lastNotified = outcome.blocked
+                            }
+                            if (outcome.uncertain) scheduleRetry(SUSPENSION_RETRY_MS)
+                        }
+                        is ReconcileOutcome.Aborted -> Unit
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Unexpected error in suspension consumer", e)
+                }
+            }
+        }
     }
 
     fun apply(settings: ModeSettings) {
@@ -60,6 +96,14 @@ class SettingsApplier(
         }
         if (shizukuChanges.isNotEmpty()) {
             pendingSecureSettings.trySend(shizukuChanges)
+        }
+
+        val target = (settings.suspendedApps ?: emptyList()).toSet()
+        val shizukuAvailable = hasShizuku()
+        _blockingUnavailable.value =
+            !shizukuAvailable && (target.isNotEmpty() || recordedPackages().isNotEmpty())
+        if (shizukuAvailable) {
+            pendingSuspendedPackages.trySend(target)
         }
     }
 

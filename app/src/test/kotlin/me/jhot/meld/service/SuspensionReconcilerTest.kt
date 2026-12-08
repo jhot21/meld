@@ -257,9 +257,19 @@ class SuspensionReconcilerTest {
 
         val outcome = reconciler().reconcile(setOf("com.example.one"))
 
-        assertEquals(ReconcileOutcome.Done(setOf("com.example.one")), outcome)
+        assertEquals(ReconcileOutcome.Done(setOf("com.example.one"), uncertain = true), outcome)
         assertEquals(setOf("com.example.one"), store.all())
         assertFalse(state.isSuspended("com.example.one"))
+    }
+
+    @Test
+    fun nullResult_setsUncertain() = runTest {
+        state.installed += "com.example.one"
+        suspender.suspendBehavior = { null }
+
+        val outcome = reconciler().reconcile(setOf("com.example.one")) as ReconcileOutcome.Done
+
+        assertTrue(outcome.uncertain)
     }
 
     @Test
@@ -275,7 +285,7 @@ class SuspensionReconcilerTest {
         val second = reconciler.reconcile(setOf("com.example.one"))
         val third = reconciler.reconcile(emptySet())
 
-        assertEquals(ReconcileOutcome.Done(setOf("com.example.one")), first)
+        assertEquals(ReconcileOutcome.Done(setOf("com.example.one"), uncertain = true), first)
         assertEquals(ReconcileOutcome.Done(setOf("com.example.one")), second)
         assertEquals(ReconcileOutcome.Done(emptySet()), third)
         assertEquals(1, suspender.suspendCalls.size)
@@ -411,7 +421,7 @@ class SuspensionReconcilerTest {
 
         val outcome = reconciler().reconcile(emptySet())
 
-        assertEquals(ReconcileOutcome.Done(setOf("com.example.one")), outcome)
+        assertEquals(ReconcileOutcome.Done(setOf("com.example.one"), uncertain = true), outcome)
         assertEquals(setOf("com.example.one"), store.all())
         assertTrue(state.isSuspended("com.example.one"))
     }

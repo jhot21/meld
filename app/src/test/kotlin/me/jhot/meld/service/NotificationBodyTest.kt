@@ -67,4 +67,31 @@ class NotificationBodyTest {
         )
         assertEquals("1 mode active: Work", buildNotificationBody(modes))
     }
+
+    @Test
+    fun blockingUnavailable_appendsStatusToModeText() {
+        val modes = listOf(
+            mode(1, "Home", 10) to true,
+        )
+        assertEquals(
+            "1 mode active: Home — app blocking unavailable (Shizuku not running)",
+            buildNotificationBody(modes, blockingUnavailable = true),
+        )
+    }
+
+    @Test
+    fun blockingUnavailable_appendsStatusToDefaultText() {
+        assertEquals(
+            "Only default mode active — app blocking unavailable (Shizuku not running)",
+            buildNotificationBody(emptyList(), blockingUnavailable = true),
+        )
+    }
+
+    @Test
+    fun blockingAvailable_leavesTextUnchanged() {
+        val modes = listOf(
+            mode(1, "Home", 10) to true,
+        )
+        assertEquals("1 mode active: Home", buildNotificationBody(modes, blockingUnavailable = false))
+    }
 }

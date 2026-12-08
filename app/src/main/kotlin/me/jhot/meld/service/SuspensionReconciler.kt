@@ -15,7 +15,12 @@ interface PackageState {
 }
 
 sealed interface ReconcileOutcome {
-    data class Done(val blocked: Set<String>, val suspensionSkipped: Boolean = false) : ReconcileOutcome
+    /** [uncertain] is true when a suspender call returned null during the pass. */
+    data class Done(
+        val blocked: Set<String>,
+        val suspensionSkipped: Boolean = false,
+        val uncertain: Boolean = false,
+    ) : ReconcileOutcome
 
     /** Only returned when the ownership record could not be written; that chunk is not handed to the suspender. */
     data class Aborted(val reason: String) : ReconcileOutcome
@@ -60,7 +65,7 @@ class SuspensionReconciler(
             store.removeAll(missing)
         }
 
-        unsuspend(recorded, desired, missing)
+        var uncertain = unsuspend(recorded, desired, missing)
 
         val toSuspend = desired
             .filter { state.isInstalled(it) && !state.isSuspended(it) }
@@ -72,14 +77,18 @@ class SuspensionReconciler(
             if (!store.addAll(chunk)) {
                 return ReconcileOutcome.Aborted(WRITE_FAILED)
             }
-            val confirmed = suspender.suspend(chunk) ?: continue
+            val confirmed = suspender.suspend(chunk)
+            if (confirmed == null) {
+                uncertain = true
+                continue
+            }
             val removable = chunk.filter { it !in confirmed && !state.isSuspended(it) }
             if (removable.isNotEmpty()) {
                 store.removeAll(removable)
             }
         }
 
-        return ReconcileOutcome.Done(store.all(), suspensionSkipped)
+        return ReconcileOutcome.Done(store.all(), suspensionSkipped, uncertain)
     }
 
     /** Returns recorded packages absent on two consecutive passes, resetting on any sighting. */
@@ -101,7 +110,8 @@ class SuspensionReconciler(
         return missing
     }
 
-    private suspend fun unsuspend(recorded: Set<String>, desired: Set<String>, missing: Set<String>) {
+    /** Returns true when an unsuspend call returned null (an uncertain result). */
+    private suspend fun unsuspend(recorded: Set<String>, desired: Set<String>, missing: Set<String>): Boolean {
         val candidates = (recorded - desired)
             .filter { it !in missing && state.isInstalled(it) }
             .sorted()
@@ -113,13 +123,19 @@ class SuspensionReconciler(
         }
 
         val toUnsuspend = candidates.filter { state.isSuspended(it) }
+        var uncertain = false
         for (chunk in toUnsuspend.chunked(chunkSize)) {
-            val confirmed = suspender.unsuspend(chunk) ?: continue
+            val confirmed = suspender.unsuspend(chunk)
+            if (confirmed == null) {
+                uncertain = true
+                continue
+            }
             val removable = chunk.filter { it in confirmed || !state.isSuspended(it) }
             if (removable.isNotEmpty()) {
                 store.removeAll(removable)
             }
         }
+        return uncertain
     }
 
     private companion object {
