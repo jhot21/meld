@@ -19,6 +19,10 @@ Meld is an Android mode manager for automation tools. Users define named collect
 ./gradlew assembleRelease   # release APK (needs signing key)
 ```
 
+Local builds are version `0.0.0-dev`, code 1. Set `VERSION_NAME` (for example `1.6.0-beta.2`) to
+build with a release's version, which is needed to install over a published APK. Releases are cut by
+pushing a tag; see [docs/releasing.md](docs/releasing.md).
+
 ## Running tests
 
 ```sh

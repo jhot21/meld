@@ -1,11 +1,9 @@
 version: "3"
 
 env:
-  JAVA_HOME: /Applications/Android Studio.app/Contents/jbr/Contents/Home
   TASK_X_REMOTE_TASKFILES: "1"
 
 vars:
-  SDK_PATH: ~/Library/Android/sdk/build-tools/36.1.0
   APP_NAME: meld
 
 includes:
@@ -13,3 +11,11 @@ includes:
     # taskfile: /Users/jhot/projects/misc/taskfiles/android.yaml
     taskfile: https://raw.githubusercontent.com/jhot21/taskfiles/main/android.yaml
     flatten: true
+    # Meld's version comes from the release tag, so there is nothing to bump.
+    excludes: [set-version]
+
+tasks:
+  test:scripts:
+    desc: Run the release-version script tests
+    cmds:
+      - bash scripts/release-version.test.sh

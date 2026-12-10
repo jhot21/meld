@@ -6,6 +6,19 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// VERSION_NAME is the only version input. The code comes from the script CI also uses, so a local
+// build given a release's name gets that release's code.
+val envVersionName = providers.environmentVariable("VERSION_NAME").orNull?.takeIf { it.isNotBlank() }
+val envVersionCode = envVersionName?.let { name ->
+    val script = providers.exec {
+        commandLine("bash", rootProject.file("scripts/release-version.sh").absolutePath, "v$name")
+        isIgnoreExitValue = true
+    }
+    val output = script.standardOutput.asText.get()
+    if (script.result.get().exitValue != 0) throw GradleException(output.trim())
+    output.lineSequence().first { it.startsWith("code=") }.removePrefix("code=").toInt()
+}
+
 android {
     namespace = "me.jhot.meld"
     compileSdk = 35
@@ -14,12 +27,17 @@ android {
         applicationId = "me.jhot.meld"
         minSdk = 31
         targetSdk = 35
-        versionCode = (findProperty("VERSION_CODE") as String?)?.toInt() ?: 1
-        versionName = (findProperty("VERSION_NAME") as String?) ?: "1.0"
+        versionCode = envVersionCode ?: 1
+        versionName = envVersionName ?: "0.0.0-dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
+        // CI sets this so published debug APKs install over local ones. Unset, AGP uses its default.
+        System.getenv("DEBUG_KEYSTORE")?.takeIf { it.isNotBlank() }?.let { path ->
+            getByName("debug") { storeFile = file(path) }
+        }
+
         create("release") {
             val ksPath = System.getenv("KEYSTORE_PATH")
             val ksPassword = System.getenv("KEYSTORE_PASSWORD")
