@@ -167,6 +167,8 @@ fun ModeEditorScreen(modeId: Long?, navController: NavController) {
             } // end if (!isDefaultMode)
 
             if (!isDefaultMode) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
                 SettingsSection(title = "Exclusivity Groups") {
                     ExclusivityGroupsSection(
                         allGroups = allGroups,
@@ -179,6 +181,8 @@ fun ModeEditorScreen(modeId: Long?, navController: NavController) {
             }
 
             if (!isDefaultMode) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
                 SettingsSection(title = "Block apps") {
                     BlockAppsSection(
                         selected = settings.suspendedApps.orEmpty(),

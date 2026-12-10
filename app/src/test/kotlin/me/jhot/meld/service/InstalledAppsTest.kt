@@ -34,8 +34,8 @@ class InstalledAppsTest {
 
         assertEquals(
             listOf(
-                entry("com.example.allowed", "Allowed"),
                 AppEntry(packageName = "com.example.gone", label = "com.example.gone", installed = false),
+                entry("com.example.allowed", "Allowed"),
             ),
             entries,
         )
@@ -84,5 +84,22 @@ class InstalledAppsTest {
             listOf(AppEntry(packageName = "com.example.kept", label = "com.example.kept", installed = false)),
             entries,
         )
+    }
+
+    @Test
+    fun buildPickerEntries_putsSelectedFirstEachGroupByLabel() {
+        val entries = buildPickerEntries(
+            installed = listOf(
+                entry("com.example.a", "Alpha"),
+                entry("com.example.b", "bravo"),
+                entry("com.example.c", "Charlie"),
+                entry("com.example.d", "Delta"),
+            ),
+            selected = listOf("com.example.d", "com.example.b"),
+            denied = emptySet(),
+            query = "",
+        )
+
+        assertEquals(listOf("bravo", "Delta", "Alpha", "Charlie"), entries.map { it.label })
     }
 }

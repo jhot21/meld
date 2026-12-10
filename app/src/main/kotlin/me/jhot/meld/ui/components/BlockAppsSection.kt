@@ -1,6 +1,9 @@
 package me.jhot.meld.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +27,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -87,7 +95,8 @@ fun BlockAppsSection(
             if (showPicker) {
                 ModalBottomSheet(
                     onDismissRequest = { showPicker = false },
-                    sheetState = rememberModalBottomSheetState(),
+                    // No half-height stop, so scrolling the list never has the sheet to drag first.
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 ) {
                     AppPickerSheet(
                         installed = current.installed,
@@ -109,9 +118,16 @@ private fun AppPickerSheet(
     onToggle: (String) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    val entries = buildPickerEntries(installed, selected, denied, query)
+    // This composable leaves composition when the sheet closes, so this is the selection at open time.
+    val selectedAtOpen = remember { selected }
+    val entries = buildPickerEntries(installed, selectedAtOpen, denied, query)
 
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+    Column(
+        modifier = Modifier
+            .keepDragsFromSheet()
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    ) {
         Text("Block apps", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(
             value = query,
@@ -148,4 +164,20 @@ private fun AppPickerSheet(
             }
         }
     }
+}
+
+/**
+ * Stops swipes on the sheet's content, including list overscroll and flings, from dragging the sheet
+ * shut. The drag handle sits outside the content, so it and a tap on the scrim still close it.
+ */
+@Composable
+private fun Modifier.keepDragsFromSheet(): Modifier {
+    val swallowLeftovers = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = available
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity) = available
+        }
+    }
+    return nestedScroll(swallowLeftovers)
+        .draggable(rememberDraggableState {}, Orientation.Vertical)
 }

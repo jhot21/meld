@@ -36,8 +36,9 @@ class AndroidInstalledApps(private val context: Context) : InstalledAppsSource {
 
 /**
  * Builds the picker list: launchable apps minus the deny-list, plus selected package names that
- * are not installed (so they can be removed), filtered by [query] and sorted by label.
+ * are not installed (so they can be removed), filtered by [query]. Selected apps sort first, each group by label.
  * Selected packages that are denied are dropped: they can never be blocked.
+ * Callers pass the selection as it was when the picker opened, so rows don't jump while ticking.
  */
 fun buildPickerEntries(
     installed: List<AppEntry>,
@@ -46,6 +47,7 @@ fun buildPickerEntries(
     query: String,
 ): List<AppEntry> {
     val installedPackages = installed.mapTo(HashSet()) { it.packageName }
+    val selectedPackages = selected.toHashSet()
     val visible = installed.filterNot { it.packageName in denied }
     val missing = selected
         .filterNot { it in installedPackages || it in denied }
@@ -58,5 +60,9 @@ fun buildPickerEntries(
                 it.label.contains(query, ignoreCase = true) ||
                 it.packageName.contains(query, ignoreCase = true)
         }
-        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, AppEntry::label).thenBy(AppEntry::packageName))
+        .sortedWith(
+            compareBy<AppEntry> { it.packageName !in selectedPackages }
+                .thenBy(String.CASE_INSENSITIVE_ORDER, AppEntry::label)
+                .thenBy(AppEntry::packageName),
+        )
 }
