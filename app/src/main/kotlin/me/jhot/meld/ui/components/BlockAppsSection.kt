@@ -144,7 +144,14 @@ private fun AppPickerSheet(
                 modifier = Modifier.padding(bottom = 32.dp),
             )
         } else {
-            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp).padding(bottom = 32.dp)) {
+            // weight lets the list shrink in short windows instead of running off the bottom.
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .heightIn(max = 400.dp)
+                    .padding(bottom = 32.dp),
+            ) {
                 items(entries, key = { it.packageName }) { entry ->
                     Row(
                         modifier = Modifier
