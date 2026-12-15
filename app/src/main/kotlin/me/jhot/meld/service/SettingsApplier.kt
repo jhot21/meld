@@ -17,6 +17,11 @@ import me.jhot.meld.data.model.*
 
 private const val TAG = "SettingsApplier"
 private const val KEY_KEYBOARD_VIBRATION = "keyboard_vibration_enabled"
+
+// Pixels manage keyboard haptics through an intensity (0 = off, 1..3 = low..high) rather than the
+// legacy on/off key. "On" has no stored intensity to restore, so use the middle level.
+private const val KEY_KEYBOARD_VIBRATION_INTENSITY = "keyboard_vibration_intensity"
+private const val KEYBOARD_VIBRATION_ON_INTENSITY = 2
 private const val SUSPENSION_RETRY_MS = 10_000L
 private const val SUSPENSION_RETRY_MAX_MS = 300_000L
 private const val SUSPENSION_RETRY_MAX_SHIFT = 5
@@ -272,14 +277,19 @@ class SettingsApplier(
         }
 
         settings.keyboardVibration?.let { enabled ->
-            val value = if (enabled) 1 else 0
-            try {
-                if (Settings.System.getInt(resolver, KEY_KEYBOARD_VIBRATION, -1) != value) {
-                    Settings.System.putInt(resolver, KEY_KEYBOARD_VIBRATION, value)
-                }
-            } catch (e: Exception) {
-                if (ShizukuGranter.hasPermission()) {
-                    pending += SettingChange("system", KEY_KEYBOARD_VIBRATION, value)
+            val writes = listOf(
+                KEY_KEYBOARD_VIBRATION to if (enabled) 1 else 0,
+                KEY_KEYBOARD_VIBRATION_INTENSITY to if (enabled) KEYBOARD_VIBRATION_ON_INTENSITY else 0,
+            )
+            for ((key, value) in writes) {
+                try {
+                    if (Settings.System.getInt(resolver, key, -1) != value) {
+                        Settings.System.putInt(resolver, key, value)
+                    }
+                } catch (e: Exception) {
+                    if (ShizukuGranter.hasPermission()) {
+                        pending += SettingChange("system", key, value)
+                    }
                 }
             }
         }
