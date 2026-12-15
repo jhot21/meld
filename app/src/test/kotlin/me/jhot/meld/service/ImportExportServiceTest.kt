@@ -117,6 +117,16 @@ class ImportExportServiceTest {
     }
 
     @Test
+    fun parseImport_migratesLegacyKeyboardVibrationBackups() = runTest {
+        val json = """{"exportVersion":2,"exportedAt":0,"modes":[
+            {"name":"A","isDefault":false,"priority":1,"settings":{"keyboardVibration":true}},
+            {"name":"B","isDefault":false,"priority":2,"settings":{"keyboardVibration":false}}]}"""
+        val result = serviceWithJson(json = json).parseImport(fakeUri) as ImportResult.Ready
+        assertEquals(me.jhot.meld.data.model.KeyboardVibration.MEDIUM, result.modes[0].settings.keyboardVibrationIntensity)
+        assertEquals(me.jhot.meld.data.model.KeyboardVibration.OFF, result.modes[1].settings.keyboardVibrationIntensity)
+    }
+
+    @Test
     fun parseImport_returnsConflictsDetected_whenNameCollides() = runTest {
         val existing = listOf(Mode(id = 1, name = "Work", priority = 50))
         val json = """{"exportVersion":1,"exportedAt":0,"modes":[{"name":"Work","type":"PRIMARY","priority":70,"settings":{}}]}"""

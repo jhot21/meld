@@ -8,6 +8,7 @@ import me.jhot.meld.data.db.dao.ExclusivityGroupDao
 import me.jhot.meld.data.db.dao.ModeDao
 import me.jhot.meld.data.model.Mode
 import me.jhot.meld.data.model.ModeSettings
+import me.jhot.meld.data.model.normalized
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 
@@ -15,7 +16,8 @@ data class ModeExport(
     val name: String,
     val isDefault: Boolean,
     val priority: Int,
-    val settings: ModeSettings,
+    // var so import can migrate it in place: Gson leaves absent fields (groupNames) null, which ModeExport.copy rejects.
+    var settings: ModeSettings,
     val groupNames: List<String> = emptyList(),
     val showAsShortcut: Boolean? = null,
 )
@@ -124,13 +126,15 @@ class ImportExportService(
             (versionProbe.modes ?: return ImportResult.MalformedJson) to emptyList()
         }
 
+        modes.forEach { it.settings = it.settings.normalized() }
+        val migrated = modes
         val existingNames = modeDao.getAll().first().map { it.name }.toSet()
-        val conflictingNames = modes.map { it.name }.filter { it in existingNames }
+        val conflictingNames = migrated.map { it.name }.filter { it in existingNames }
 
         return if (conflictingNames.isEmpty()) {
-            ImportResult.Ready(modes, legacyPrimaryNames)
+            ImportResult.Ready(migrated, legacyPrimaryNames)
         } else {
-            ImportResult.ConflictsDetected(modes, conflictingNames, legacyPrimaryNames)
+            ImportResult.ConflictsDetected(migrated, conflictingNames, legacyPrimaryNames)
         }
     }
 

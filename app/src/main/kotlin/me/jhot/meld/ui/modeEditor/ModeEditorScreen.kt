@@ -44,6 +44,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import me.jhot.meld.data.model.DndMode
 import me.jhot.meld.data.model.ImmersiveMode
+import me.jhot.meld.data.model.KeyboardVibration
 import me.jhot.meld.data.model.LocationMode
 import me.jhot.meld.data.model.ModeSettings
 import me.jhot.meld.data.model.RingerMode
@@ -406,10 +407,17 @@ fun ModeEditorScreen(modeId: Long?, navController: NavController) {
 
                 SecureSettingWrapper(label = "Keyboard Vibration", secureGranted = secureGranted) {
                     NullableSegmentedButtonRow(
-                        options = listOf(true, false),
-                        selected = settings.keyboardVibration,
-                        onSelect = { updateSettings { copy(keyboardVibration = it) } },
-                        labelFor = { if (it) "ON" else "OFF" },
+                        options = KeyboardVibration.entries,
+                        selected = settings.keyboardVibrationIntensity,
+                        onSelect = { updateSettings { copy(keyboardVibrationIntensity = it) } },
+                        labelFor = {
+                            when (it) {
+                                KeyboardVibration.OFF -> "Off"
+                                KeyboardVibration.LOW -> "Low"
+                                KeyboardVibration.MEDIUM -> "Medium"
+                                KeyboardVibration.HIGH -> "High"
+                            }
+                        },
                         enabled = secureGranted,
                     )
                 }

@@ -18,10 +18,9 @@ import me.jhot.meld.data.model.*
 private const val TAG = "SettingsApplier"
 private const val KEY_KEYBOARD_VIBRATION = "keyboard_vibration_enabled"
 
-// Pixels manage keyboard haptics through an intensity (0 = off, 1..3 = low..high) rather than the
-// legacy on/off key. "On" has no stored intensity to restore, so use the middle level.
+// Pixels manage keyboard haptics through an intensity (0 = off, 1..3 = low..high); the legacy
+// on/off key is still written for other devices.
 private const val KEY_KEYBOARD_VIBRATION_INTENSITY = "keyboard_vibration_intensity"
-private const val KEYBOARD_VIBRATION_ON_INTENSITY = 2
 private const val SUSPENSION_RETRY_MS = 10_000L
 private const val SUSPENSION_RETRY_MAX_MS = 300_000L
 private const val SUSPENSION_RETRY_MAX_SHIFT = 5
@@ -276,10 +275,10 @@ class SettingsApplier(
             }
         }
 
-        settings.keyboardVibration?.let { enabled ->
+        settings.keyboardVibrationIntensity?.let { level ->
             val writes = listOf(
-                KEY_KEYBOARD_VIBRATION to if (enabled) 1 else 0,
-                KEY_KEYBOARD_VIBRATION_INTENSITY to if (enabled) KEYBOARD_VIBRATION_ON_INTENSITY else 0,
+                KEY_KEYBOARD_VIBRATION to if (level == KeyboardVibration.OFF) 0 else 1,
+                KEY_KEYBOARD_VIBRATION_INTENSITY to level.ordinal,
             )
             for ((key, value) in writes) {
                 try {

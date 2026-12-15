@@ -113,11 +113,11 @@ class ModeResolverTest {
 
     @Test
     fun keyboardVibration_higherPriorityModeInSameGroupWins() {
-        val low = mode(1, 10, settings = ModeSettings(keyboardVibration = false))
-        val high = mode(2, 50, settings = ModeSettings(keyboardVibration = true))
+        val low = mode(1, 10, settings = ModeSettings(keyboardVibrationIntensity = KeyboardVibration.OFF))
+        val high = mode(2, 50, settings = ModeSettings(keyboardVibrationIntensity = KeyboardVibration.HIGH))
         val groups = mapOf(1L to listOf(100L), 2L to listOf(100L))
         val result = ModeResolver.resolve(listOf(low, high), setOf(1L, 2L), groups)
-        assertEquals(true, result.keyboardVibration)
+        assertEquals(KeyboardVibration.HIGH, result.keyboardVibrationIntensity)
     }
 
     @Test

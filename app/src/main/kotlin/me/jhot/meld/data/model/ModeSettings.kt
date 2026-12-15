@@ -6,6 +6,8 @@ import com.google.gson.Gson
 enum class RingerMode { SILENT, VIBRATE, SOUND }
 enum class DndMode { OFF, PRIORITY_ONLY, ALARMS_ONLY, TOTAL_SILENCE }
 enum class ImmersiveMode { OFF, STATUS_BAR, NAV_BAR, BOTH }
+/** Pixel keyboard haptic strength; the ordinal is the `keyboard_vibration_intensity` value. */
+enum class KeyboardVibration { OFF, LOW, MEDIUM, HIGH }
 enum class LocationMode { OFF, HIGH_ACCURACY, BATTERY_SAVER, DEVICE_ONLY }
 
 data class ModeSettings(
@@ -24,6 +26,11 @@ data class ModeSettings(
     val immersiveMode: ImmersiveMode? = null,
     val grayscale: Boolean? = null,
     val hapticFeedback: Boolean? = null,
+    val keyboardVibrationIntensity: KeyboardVibration? = null,
+    /**
+     * Pre-intensity on/off value, only populated when reading old stored modes or backups (same
+     * JSON name as before). [normalized] folds it into [keyboardVibrationIntensity]; read nothing else.
+     */
     val keyboardVibration: Boolean? = null,
     val batterySaver: Boolean? = null,
     val locationMode: LocationMode? = null,
@@ -51,7 +58,7 @@ fun ModeSettings.mergeWith(other: ModeSettings) = ModeSettings(
     immersiveMode = other.immersiveMode ?: immersiveMode,
     grayscale = other.grayscale ?: grayscale,
     hapticFeedback = other.hapticFeedback ?: hapticFeedback,
-    keyboardVibration = other.keyboardVibration ?: keyboardVibration,
+    keyboardVibrationIntensity = other.keyboardVibrationIntensity ?: keyboardVibrationIntensity,
     batterySaver = other.batterySaver ?: batterySaver,
     locationMode = other.locationMode ?: locationMode,
     suspendedApps = unionOrNull(suspendedApps, other.suspendedApps),
@@ -59,6 +66,19 @@ fun ModeSettings.mergeWith(other: ModeSettings) = ModeSettings(
 
 private fun unionOrNull(a: List<String>?, b: List<String>?): List<String>? =
     if (a == null && b == null) null else (a.orEmpty() + b.orEmpty()).distinct()
+
+/**
+ * Migrates the old on/off keyboard vibration to an intensity (on -> medium, off -> off) and drops
+ * the legacy value. An explicit intensity wins. Apply wherever settings come from storage or a backup.
+ */
+fun ModeSettings.normalized(): ModeSettings {
+    val legacy = keyboardVibration ?: return this
+    return copy(
+        keyboardVibrationIntensity = keyboardVibrationIntensity
+            ?: if (legacy) KeyboardVibration.MEDIUM else KeyboardVibration.OFF,
+        keyboardVibration = null,
+    )
+}
 
 /** Clears [ModeSettings.suspendedApps], used to keep the Default mode from contributing any. */
 fun ModeSettings.withoutSuspendedApps(): ModeSettings = copy(suspendedApps = null)
@@ -72,7 +92,7 @@ class ModeSettingsConverter {
 
     @TypeConverter
     fun fromJson(json: String?): ModeSettings =
-        if (json == null) ModeSettings() else gson.fromJson(json, ModeSettings::class.java)
+        if (json == null) ModeSettings() else gson.fromJson(json, ModeSettings::class.java).normalized()
 
     @TypeConverter
     fun toJson(settings: ModeSettings?): String? = settings?.let { gson.toJson(it) }
