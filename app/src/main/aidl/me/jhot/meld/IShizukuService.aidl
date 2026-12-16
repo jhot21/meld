@@ -8,5 +8,6 @@ interface IShizukuService {
     void setMediaVolumeDirect(int volume);
     List<String> suspendPackages(in List<String> packages);
     List<String> unsuspendPackages(in List<String> packages);
+    boolean resetSoundDose();
     void destroy();
 }

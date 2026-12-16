@@ -1,6 +1,7 @@
 package me.jhot.meld.service
 
 import android.annotation.SuppressLint
+import android.os.IBinder
 import me.jhot.meld.IShizukuService
 
 /**
@@ -59,6 +60,28 @@ class ShizukuService : IShizukuService.Stub() {
         } catch (e: Exception) {
             android.util.Log.w("ShizukuService", "setMediaVolumeDirect failed: ${e.message}")
         }
+    }
+
+    // IAudioService is a hidden API; shell holds the MODIFY_AUDIO_SETTINGS_PRIVILEGED it requires.
+    @SuppressLint("PrivateApi")
+    override fun resetSoundDose(): Boolean = try {
+        val binder = Class.forName("android.os.ServiceManager")
+            .getMethod("getService", String::class.java).invoke(null, "audio") as IBinder
+        val audio = Class.forName("android.media.IAudioService\$Stub")
+            .getMethod("asInterface", IBinder::class.java).invoke(null, binder)
+        val api = Class.forName("android.media.IAudioService")
+        val isCsdEnabled = api.getMethod("isCsdEnabled")
+        val getCsd = api.getMethod("getCsd")
+        val setCsd = api.getMethod("setCsd", Float::class.javaPrimitiveType)
+        resetAndVerifyDose(
+            isCsdEnabled = { isCsdEnabled.invoke(audio) as Boolean },
+            setCsdZero = { setCsd.invoke(audio, 0f) },
+            getCsd = { getCsd.invoke(audio) as Float },
+            sleep = { Thread.sleep(it) },
+        )
+    } catch (e: Exception) {
+        android.util.Log.w("ShizukuService", "resetSoundDose failed: ${e.message}")
+        false
     }
 
     override fun suspendPackages(packages: List<String>): List<String> =
