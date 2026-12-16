@@ -35,6 +35,7 @@ class SettingsApplier(
     private val recordedPackages: () -> Set<String>,
     private val onBlockedChanged: (Set<String>) -> Unit,
     private val scheduleRetry: (Long) -> Unit,
+    private val soundDoseKeeper: SoundDoseKeeper,
 ) {
     private val pendingSecureSettings = Channel<List<SettingChange>>(Channel.CONFLATED)
     private val pendingMediaVolume = Channel<Int>(Channel.CONFLATED)
@@ -109,6 +110,8 @@ class SettingsApplier(
     }
 
     fun apply(settings: ModeSettings) {
+        // First, so a failure in any other setting cannot leave the protection in the wrong state.
+        soundDoseKeeper.setWanted(settings.preventVolumeDrop == true)
         applyMediaVolumeWithOverride(settings)
         if (permissionChecker.canWriteSettings()) {
             applyWriteSettings(settings)
