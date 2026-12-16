@@ -26,56 +26,35 @@ class ShizukuService : IShizukuService.Stub() {
     // service process as ADB UID (2000), which is exempt from hidden-API restrictions at runtime.
     @SuppressLint("BlockedPrivateApi")
     override fun setMediaVolumeDirect(volume: Int) {
-        // Only reaches here when AudioService's safe-media-volume cap prevented am.setStreamVolume
-        // from reaching the target (e.g. headphones plugged in). Strategy:
-        //  1. Disable the safe-volume gate via Settings.Global so AudioService stops capping.
-        //  2. Wait for AudioService's ContentObserver to pick up the change (~100 ms).
-        //  3. Set the native volume directly via AudioSystem reflection; now AudioService won't
-        //     fight it back because its safe-volume state is disabled.
-        //  4. Restore the safe-volume state so the user's normal protection is not permanently lost.
+        // Only reaches here when AudioManager.setStreamVolume did not reach the target (e.g. with
+        // headphones plugged in), so set the native index directly.
         //
-        // ADB UID (what Shizuku runs as) is exempt from hidden API restrictions.
         // Android 16 added a 'muted' boolean between index and device; try 4-param first.
         try {
-            // Step 1: read current safe-volume state so we can restore it.
-            val prevState = exec("settings", "get", "global", "safe_media_volume_state").trim()
-            val restoreValue = if (prevState == "null" || prevState.isEmpty()) "0" else prevState
-
-            // Step 2: disable safe-media-volume (SAFE_MEDIA_VOLUME_DISABLED = 1).
-            exec("settings", "put", "global", "safe_media_volume_state", "1")
-            try {
-                // Step 3: give AudioService's ContentObserver time to fire (~100 ms is enough).
-                Thread.sleep(150)
-
-                // Step 4: set native volume directly via reflection.
-                val cls = Class.forName("android.media.AudioSystem")
-                val streamMusic = 3
-                val invoker: (Int) -> Unit = try {
-                    val m = cls.getDeclaredMethod(
-                        "setStreamVolumeIndexAS",
-                        Int::class.javaPrimitiveType,
-                        Int::class.javaPrimitiveType,
-                        Boolean::class.javaPrimitiveType,
-                        Int::class.javaPrimitiveType,
-                    )
-                    val fn: (Int) -> Unit = { device -> m.invoke(null, streamMusic, volume, false, device) }
-                    fn
-                } catch (_: NoSuchMethodException) {
-                    val m = cls.getDeclaredMethod(
-                        "setStreamVolumeIndexAS",
-                        Int::class.javaPrimitiveType,
-                        Int::class.javaPrimitiveType,
-                        Int::class.javaPrimitiveType,
-                    )
-                    val fn: (Int) -> Unit = { device -> m.invoke(null, streamMusic, volume, device) }
-                    fn
-                }
-                for (device in OUTPUT_DEVICES) {
-                    try { invoker(device) } catch (_: Exception) {}
-                }
-            } finally {
-                // Step 5: always restore safe-volume state, even if an exception occurred above.
-                exec("settings", "put", "global", "safe_media_volume_state", restoreValue)
+            val cls = Class.forName("android.media.AudioSystem")
+            val streamMusic = 3
+            val invoker: (Int) -> Unit = try {
+                val m = cls.getDeclaredMethod(
+                    "setStreamVolumeIndexAS",
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                    Boolean::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                )
+                val fn: (Int) -> Unit = { device -> m.invoke(null, streamMusic, volume, false, device) }
+                fn
+            } catch (_: NoSuchMethodException) {
+                val m = cls.getDeclaredMethod(
+                    "setStreamVolumeIndexAS",
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                )
+                val fn: (Int) -> Unit = { device -> m.invoke(null, streamMusic, volume, device) }
+                fn
+            }
+            for (device in OUTPUT_DEVICES) {
+                try { invoker(device) } catch (_: Exception) {}
             }
         } catch (e: Exception) {
             android.util.Log.w("ShizukuService", "setMediaVolumeDirect failed: ${e.message}")
