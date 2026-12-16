@@ -12,15 +12,20 @@ class SoundDoseResetTest {
     private val sleeps = mutableListOf<Long>()
 
     private fun reset(
-        enabled: Boolean = true,
         set: () -> Unit = { sets++ },
         dose: (read: Int) -> Float,
-    ) = resetAndVerifyDose({ enabled }, set, { dose(++reads) }, { sleeps += it })
+    ) = resetAndVerifyDose(set, { dose(++reads) }, { sleeps += it })
+
+    /** `isCsdEnabled` can say false while dose is being tracked, so never skip the reset. */
+    @Test
+    fun alwaysResets_evenBeforeReadingAnything() {
+        assertTrue(reset { if (sets == 0) 0.5f else 0f })
+        assertEquals(1, sets)
+    }
 
     @Test
-    fun csdDisabled_succeedsWithoutSetting() {
-        assertTrue(reset(enabled = false) { 0.5f })
-        assertEquals(0, sets)
+    fun trackingOff_readsNegative_succeeds() {
+        assertTrue(reset { -1f })
     }
 
     @Test

@@ -70,11 +70,9 @@ class ShizukuService : IShizukuService.Stub() {
         val audio = Class.forName("android.media.IAudioService\$Stub")
             .getMethod("asInterface", IBinder::class.java).invoke(null, binder)
         val api = Class.forName("android.media.IAudioService")
-        val isCsdEnabled = api.getMethod("isCsdEnabled")
         val getCsd = api.getMethod("getCsd")
         val setCsd = api.getMethod("setCsd", Float::class.javaPrimitiveType)
         resetAndVerifyDose(
-            isCsdEnabled = { isCsdEnabled.invoke(audio) as Boolean },
             setCsdZero = { setCsd.invoke(audio, 0f) },
             getCsd = { getCsd.invoke(audio) as Float },
             sleep = { Thread.sleep(it) },
