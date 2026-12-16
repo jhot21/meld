@@ -8,6 +8,10 @@ import android.os.IBinder
 import android.os.Looper
 import me.jhot.meld.IShizukuService
 import rikka.shizuku.Shizuku
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -21,10 +25,11 @@ object ShizukuGranter {
     // Serializes all bind/unbind cycles so concurrent Shizuku calls don't race each other.
     private val lock = Mutex()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val serviceArgs = Shizuku.UserServiceArgs(
         ComponentName("me.jhot.meld", ShizukuService::class.java.name)
-    ).daemon(false).processNameSuffix("shizuku_service").version(2)
+    ).daemon(false).processNameSuffix("shizuku_service").version(4)
 
     fun isAvailable(): Boolean = try {
         Shizuku.pingBinder()
@@ -76,10 +81,18 @@ object ShizukuGranter {
         withShizukuServiceResult { it.unsuspendPackages(packages).toSet() }
 
     /**
+     * Resets Android's sound dose; true only if the service confirmed it took effect. Polls, so
+     * it runs off the main thread.
+     */
+    suspend fun resetSoundDose(): Boolean =
+        withShizukuServiceResult(offMainThread = true) { it.resetSoundDose() } == true
+
+    /**
      * Runs [block] against a bound service and returns its value, or null when the
      * call failed, timed out or the service disconnected.
      *
-     * Acquires the lock, binds the Shizuku UserService, runs [block], then unbinds.
+     * Acquires the lock, binds the Shizuku UserService, runs [block], then unbinds. [block] runs
+     * on the main thread (where Shizuku delivers the connection) unless [offMainThread] is set.
      *
      * Both bindUserService and unbindUserService are dispatched to the main thread via
      * Handler.post. Shizuku iterates its internal connection HashMap on the main thread when
@@ -89,7 +102,10 @@ object ShizukuGranter {
      * ensures both operations run as fresh main-looper messages, after the current iteration
      * completes.
      */
-    private suspend fun <T> withShizukuServiceResult(block: (IShizukuService) -> T): T? =
+    private suspend fun <T> withShizukuServiceResult(
+        offMainThread: Boolean = false,
+        block: (IShizukuService) -> T,
+    ): T? =
         lock.withLock {
             var connection: ServiceConnection? = null
             var unbindPosted = false
@@ -105,6 +121,12 @@ object ShizukuGranter {
                         // instance. The guard makes such a re-delivery a no-op and unbinds the
                         // stale connection so it stops being re-delivered.
                         val handled = java.util.concurrent.atomic.AtomicBoolean(false)
+                        // With [offMainThread] the result and a disconnect arrive on different
+                        // threads, and resuming a continuation twice throws.
+                        val resumed = java.util.concurrent.atomic.AtomicBoolean(false)
+                        fun finish(value: T?) {
+                            if (resumed.compareAndSet(false, true)) cont.resume(value)
+                        }
                         val conn = object : ServiceConnection {
                             override fun onServiceConnected(name: ComponentName, binder: IBinder) {
                                 if (!handled.compareAndSet(false, true)) {
@@ -123,16 +145,22 @@ object ShizukuGranter {
                                 if (!cont.isActive) {
                                     return
                                 }
-                                val value = try {
-                                    block(IShizukuService.Stub.asInterface(binder))
-                                } catch (e: Exception) {
-                                    null
+                                val run = run@{
+                                    // Cancelled while waiting for a thread: do not run late.
+                                    if (!cont.isActive) return@run
+                                    val value = try {
+                                        block(IShizukuService.Stub.asInterface(binder))
+                                    } catch (e: Throwable) {
+                                        // Off the main thread an escaped Error would kill the app.
+                                        null
+                                    }
+                                    finish(value)
                                 }
-                                if (cont.isActive) cont.resume(value)
+                                if (offMainThread) ioScope.launch { run() } else run()
                             }
 
                             override fun onServiceDisconnected(name: ComponentName) {
-                                if (cont.isActive) cont.resume(null)
+                                finish(null)
                             }
                         }
                         connection = conn
@@ -150,7 +178,7 @@ object ShizukuGranter {
                             try {
                                 Shizuku.bindUserService(serviceArgs, conn)
                             } catch (e: Exception) {
-                                if (cont.isActive) cont.resume(null)
+                                finish(null)
                             }
                         }
                     }

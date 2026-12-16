@@ -1,15 +1,18 @@
 package me.jhot.meld
 
 import android.app.Application
+import android.app.Notification
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.UserManager
 import android.util.Log
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.room.Room
 import kotlinx.coroutines.CancellationException
@@ -39,11 +42,14 @@ import me.jhot.meld.service.ReconcileTriggers
 import me.jhot.meld.service.SettingsApplier
 import me.jhot.meld.service.ShizukuGranter
 import me.jhot.meld.service.ShizukuPackageSuspender
+import me.jhot.meld.service.SoundDoseKeeper
+import me.jhot.meld.service.driveAlert
 import me.jhot.meld.service.SuspendedPackagesStore
 import me.jhot.meld.service.SuspensionReconciler
 import me.jhot.meld.shortcut.AndroidShortcutGateway
 import me.jhot.meld.shortcut.ShortcutPublisher
 import me.jhot.meld.tasker.TaskerBridge
+import rikka.shizuku.Shizuku
 
 class MeldApplication : Application() {
 
@@ -119,6 +125,12 @@ class MeldApplication : Application() {
         }
     }
 
+    val soundDoseKeeper: SoundDoseKeeper by lazy {
+        SoundDoseKeeper(applicationScope) {
+            ShizukuGranter.hasPermission() && ShizukuGranter.resetSoundDose()
+        }
+    }
+
     val settingsApplier: SettingsApplier by lazy {
         SettingsApplier(
             this,
@@ -130,6 +142,7 @@ class MeldApplication : Application() {
             recordedPackages = { suspendedPackagesStore.all() },
             onBlockedChanged = { blockedAppsNotifier.onChanged(it) },
             scheduleRetry = ::scheduleSuspensionRetry,
+            soundDoseKeeper = soundDoseKeeper,
         )
     }
 
@@ -200,6 +213,45 @@ class MeldApplication : Application() {
         TaskerBridge(this, applicationScope).start()
         startShortcutPublisherWhenUnlocked()
         reconcileTriggers.start(this)
+        startSoundDoseAlert()
+        // Apply active modes even if the foreground service was blocked and Shizuku is down;
+        // otherwise nothing would ask for protection, or report that it is missing.
+        reconcileTriggers.onTrigger()
+    }
+
+    /**
+     * A separate, alerting notification: the foreground one is silent and labelled safe to
+     * disable, so a failure shown there could go unnoticed for a whole gig.
+     */
+    private fun startSoundDoseAlert() {
+        Shizuku.addBinderReceivedListenerSticky { soundDoseKeeper.onShizukuChanged() }
+        Shizuku.addBinderDeadListener { soundDoseKeeper.onShizukuChanged() }
+
+        val nm = getSystemService(NotificationManager::class.java)!! // Non-null: minSdk 31.
+        applicationScope.launch {
+            soundDoseKeeper.failing.driveAlert(
+                post = { nm.notify(SOUND_DOSE_NOTIFICATION_ID, buildSoundDoseAlert()) },
+                cancel = { nm.cancel(SOUND_DOSE_NOTIFICATION_ID) },
+            )
+        }
+    }
+
+    private fun buildSoundDoseAlert(): Notification {
+        val tapIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val tap = PendingIntent.getActivity(
+            this, 0, tapIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val text = "Volume drop protection is not working - check Shizuku"
+        return NotificationCompat.Builder(this, SOUND_DOSE_CHANNEL_ID)
+            .setContentTitle("Meld")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentIntent(tap)
+            .build()
     }
 
     /**
@@ -236,6 +288,8 @@ class MeldApplication : Application() {
 
     companion object {
         private const val TAG = "MeldApplication"
+        private const val SOUND_DOSE_CHANNEL_ID = "meld_volume_protection"
+        private const val SOUND_DOSE_NOTIFICATION_ID = 2
     }
 
     private fun createNotificationChannel() {
@@ -253,5 +307,12 @@ class MeldApplication : Application() {
             description = "Keeps Meld running in the background to receive ntfy automation messages. Safe to disable — this notification has no other purpose."
         }
         nm.createNotificationChannel(channel)
+        nm.createNotificationChannel(
+            NotificationChannel(
+                SOUND_DOSE_CHANNEL_ID,
+                "Volume protection",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply { description = "Warns when Meld cannot stop Android lowering media volume." },
+        )
     }
 }

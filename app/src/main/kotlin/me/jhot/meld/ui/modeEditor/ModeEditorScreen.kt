@@ -232,6 +232,22 @@ fun ModeEditorScreen(modeId: Long?, navController: NavController) {
                 )
                 Spacer(Modifier.height(8.dp))
 
+                Text("Prevent hearing-limit volume drops", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Resets Android's sound dose while this mode is active. This disables weekly " +
+                        "hearing protection, including for headphones. Requires Shizuku.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(4.dp))
+                NullableSegmentedButtonRow(
+                    options = listOf(true, false),
+                    selected = settings.preventVolumeDrop,
+                    onSelect = { updateSettings { copy(preventVolumeDrop = it) } },
+                    labelFor = { if (it) "ON" else "OFF" },
+                )
+                Spacer(Modifier.height(8.dp))
+
                 Text("Ringer Mode", style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(4.dp))
                 NullableSegmentedButtonRow(

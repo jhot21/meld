@@ -118,6 +118,12 @@ Some settings need Shizuku even after WRITE_SECURE_SETTINGS is granted, because 
 
 If Shizuku is not available, these settings are silently skipped.
 
+**Prevent hearing-limit volume drops** also requires Shizuku. Android estimates how much sound
+your headphones have delivered over the past week and lowers media volume when it reaches its
+limit, including through a USB-C adapter feeding a mixer or monitor board. With this on, Meld
+resets that estimate every 30 minutes while the mode is active. This turns off weekly hearing
+protection, including for real headphones. If Meld cannot reset it, you get a notification.
+
 ## Blocking apps
 
 A mode can list apps to block. While the mode is active, Meld suspends those apps through

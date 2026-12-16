@@ -35,6 +35,7 @@ class SettingsApplier(
     private val recordedPackages: () -> Set<String>,
     private val onBlockedChanged: (Set<String>) -> Unit,
     private val scheduleRetry: (Long) -> Unit,
+    private val soundDoseKeeper: SoundDoseKeeper,
 ) {
     private val pendingSecureSettings = Channel<List<SettingChange>>(Channel.CONFLATED)
     private val pendingMediaVolume = Channel<Int>(Channel.CONFLATED)
@@ -109,6 +110,8 @@ class SettingsApplier(
     }
 
     fun apply(settings: ModeSettings) {
+        // First, so a failure in any other setting cannot leave the protection in the wrong state.
+        soundDoseKeeper.setWanted(settings.preventVolumeDrop == true)
         applyMediaVolumeWithOverride(settings)
         if (permissionChecker.canWriteSettings()) {
             applyWriteSettings(settings)
@@ -164,7 +167,7 @@ class SettingsApplier(
         // A direct native call via setStreamVolumeIndexAS causes AudioService to detect the
         // discrepancy and sync back to its cached value, fighting the change.
         // Safe-media-volume may cap this on headphone outputs; if the target wasn't reached,
-        // the Shizuku fallback disables the safe-volume gate and sets the native level directly.
+        // the Shizuku fallback sets the native level directly.
         am.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0)
         if (am.getStreamVolume(AudioManager.STREAM_MUSIC) != volume && ShizukuGranter.hasPermission()) {
             pendingMediaVolume.trySend(volume)

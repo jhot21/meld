@@ -6,6 +6,8 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
+import io.mockk.verifyOrder
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -104,9 +106,11 @@ class SettingsApplierSuspensionTest {
         recordedPackages: () -> Set<String> = { emptySet() },
         onBlockedChanged: (Set<String>) -> Unit = {},
         scheduleRetry: (Long) -> Unit = {},
+        soundDoseKeeper: SoundDoseKeeper = mockk(relaxed = true),
+        permissionChecker: PermissionChecker = mockk(relaxed = true),
     ) = SettingsApplier(
         context = mockk<Context>(relaxed = true),
-        permissionChecker = mockk(relaxed = true),
+        permissionChecker = permissionChecker,
         overrideSessionStore = mockk(relaxed = true),
         applicationScope = backgroundScope,
         reconciler = reconciler,
@@ -114,7 +118,36 @@ class SettingsApplierSuspensionTest {
         recordedPackages = recordedPackages,
         onBlockedChanged = onBlockedChanged,
         scheduleRetry = scheduleRetry,
+        soundDoseKeeper = soundDoseKeeper,
     )
+
+    @Test
+    fun apply_tellsKeeperWhetherProtectionIsWanted() = runTest {
+        val keeper = mockk<SoundDoseKeeper>(relaxed = true)
+        val applier = applier(mockk(relaxed = true), soundDoseKeeper = keeper)
+
+        applier.apply(ModeSettings(preventVolumeDrop = true))
+        applier.apply(ModeSettings())
+        applier.apply(ModeSettings(preventVolumeDrop = false))
+
+        verifyOrder {
+            keeper.setWanted(true)
+            keeper.setWanted(false)
+            keeper.setWanted(false)
+        }
+    }
+
+    @Test
+    fun apply_tellsKeeperBeforeOtherSettingsCanThrow() = runTest {
+        val keeper = mockk<SoundDoseKeeper>(relaxed = true)
+        val checker = mockk<PermissionChecker>(relaxed = true)
+        every { checker.canWriteSettings() } throws SecurityException("boom")
+        val applier = applier(mockk(relaxed = true), soundDoseKeeper = keeper, permissionChecker = checker)
+
+        runCatching { applier.apply(ModeSettings(preventVolumeDrop = true)) }
+
+        verify { keeper.setWanted(true) }
+    }
 
     @Test
     fun apply_sendsAbsoluteTarget() = runTest {

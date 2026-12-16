@@ -14,6 +14,8 @@ data class ModeSettings(
     val volumeNotification: Int? = null,
     val volumeMedia: Int? = null,
     val volumeMediaOverride: Boolean? = null,
+    /** Keep resetting Android's sound dose so it never lowers media volume. */
+    val preventVolumeDrop: Boolean? = null,
     val ringerMode: RingerMode? = null,
     val dnd: DndMode? = null,
     val brightness: Int? = null,
@@ -46,6 +48,7 @@ fun ModeSettings.mergeWith(other: ModeSettings) = ModeSettings(
     volumeNotification = other.volumeNotification ?: volumeNotification,
     volumeMedia = other.volumeMedia ?: volumeMedia,
     volumeMediaOverride = other.volumeMediaOverride ?: volumeMediaOverride,
+    preventVolumeDrop = other.preventVolumeDrop ?: preventVolumeDrop,
     ringerMode = other.ringerMode ?: ringerMode,
     dnd = other.dnd ?: dnd,
     brightness = other.brightness ?: brightness,
