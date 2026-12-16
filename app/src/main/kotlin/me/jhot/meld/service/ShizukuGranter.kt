@@ -29,7 +29,7 @@ object ShizukuGranter {
 
     private val serviceArgs = Shizuku.UserServiceArgs(
         ComponentName("me.jhot.meld", ShizukuService::class.java.name)
-    ).daemon(false).processNameSuffix("shizuku_service").version(3)
+    ).daemon(false).processNameSuffix("shizuku_service").version(4)
 
     fun isAvailable(): Boolean = try {
         Shizuku.pingBinder()
