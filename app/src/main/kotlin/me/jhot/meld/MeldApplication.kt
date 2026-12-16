@@ -214,6 +214,9 @@ class MeldApplication : Application() {
         startShortcutPublisherWhenUnlocked()
         reconcileTriggers.start(this)
         startSoundDoseAlert()
+        // Apply active modes even if the foreground service was blocked and Shizuku is down;
+        // otherwise nothing would ask for protection, or report that it is missing.
+        reconcileTriggers.onTrigger()
     }
 
     /**

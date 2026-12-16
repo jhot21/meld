@@ -3,8 +3,8 @@ package me.jhot.meld.service
 private const val DOSE_POLLS = 10
 private const val DOSE_POLL_MS = 100L
 
-// Playback can add dose between the reset and the read, in steps of about 0.01.
-private const val RESET_THRESHOLD = 0.01f
+// Playback can add a step of just over 0.01 between the reset and the read, so allow for one.
+private const val RESET_THRESHOLD = 0.02f
 
 /**
  * Resets the sound dose and confirms it took effect. `setCsd` is a oneway binder call, so it

@@ -121,6 +121,12 @@ object ShizukuGranter {
                         // instance. The guard makes such a re-delivery a no-op and unbinds the
                         // stale connection so it stops being re-delivered.
                         val handled = java.util.concurrent.atomic.AtomicBoolean(false)
+                        // With [offMainThread] the result and a disconnect arrive on different
+                        // threads, and resuming a continuation twice throws.
+                        val resumed = java.util.concurrent.atomic.AtomicBoolean(false)
+                        fun finish(value: T?) {
+                            if (resumed.compareAndSet(false, true)) cont.resume(value)
+                        }
                         val conn = object : ServiceConnection {
                             override fun onServiceConnected(name: ComponentName, binder: IBinder) {
                                 if (!handled.compareAndSet(false, true)) {
@@ -139,19 +145,22 @@ object ShizukuGranter {
                                 if (!cont.isActive) {
                                     return
                                 }
-                                val run = {
+                                val run = run@{
+                                    // Cancelled while waiting for a thread: do not run late.
+                                    if (!cont.isActive) return@run
                                     val value = try {
                                         block(IShizukuService.Stub.asInterface(binder))
-                                    } catch (e: Exception) {
+                                    } catch (e: Throwable) {
+                                        // Off the main thread an escaped Error would kill the app.
                                         null
                                     }
-                                    if (cont.isActive) cont.resume(value)
+                                    finish(value)
                                 }
                                 if (offMainThread) ioScope.launch { run() } else run()
                             }
 
                             override fun onServiceDisconnected(name: ComponentName) {
-                                if (cont.isActive) cont.resume(null)
+                                finish(null)
                             }
                         }
                         connection = conn
@@ -169,7 +178,7 @@ object ShizukuGranter {
                             try {
                                 Shizuku.bindUserService(serviceArgs, conn)
                             } catch (e: Exception) {
-                                if (cont.isActive) cont.resume(null)
+                                finish(null)
                             }
                         }
                     }

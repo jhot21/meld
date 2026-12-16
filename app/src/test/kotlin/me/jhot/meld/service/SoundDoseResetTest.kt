@@ -35,6 +35,12 @@ class SoundDoseResetTest {
     }
 
     @Test
+    fun onePlaybackStepSinceReset_succeeds() {
+        // The size of one recorded step on a Pixel 9a.
+        assertTrue(reset { 0.010124716f })
+    }
+
+    @Test
     fun neverDrops_fails() {
         assertFalse(reset { 0.17f })
         assertEquals(10, reads)
