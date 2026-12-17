@@ -39,6 +39,7 @@ class SettingsApplier(
 ) {
     private val pendingSecureSettings = Channel<List<SettingChange>>(Channel.CONFLATED)
     private val pendingMediaVolume = Channel<Int>(Channel.CONFLATED)
+    private val pendingWiredMediaVolume = Channel<Int>(Channel.CONFLATED)
     private val pendingSuspendedPackages = Channel<Set<String>>(Channel.CONFLATED)
 
     private var retryCount = 0
@@ -68,6 +69,16 @@ class SettingsApplier(
                     if (!ok) Log.w(TAG, "Shizuku setMediaVolumeDirect($volume) failed")
                 } catch (e: Exception) {
                     Log.e(TAG, "Unexpected error in setMediaVolumeDirect consumer", e)
+                }
+            }
+        }
+        applicationScope.launch {
+            for (volume in pendingWiredMediaVolume) {
+                try {
+                    val ok = ShizukuGranter.setWiredMediaVolumeDirect(volume)
+                    if (!ok) Log.w(TAG, "Shizuku setWiredMediaVolumeDirect($volume) failed")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Unexpected error in setWiredMediaVolumeDirect consumer", e)
                 }
             }
         }
@@ -143,8 +154,8 @@ class SettingsApplier(
     fun reapplyHeadphoneVolume(settings: ModeSettings) {
         if (settings.reapplyVolumeOnHeadphones != true) return
         if (!permissionChecker.canWriteSettings()) return
-        // No Shizuku fallback: it writes every output, so the speaker would jump on unplug.
-        settings.volumeMedia?.let { setMediaVolume(it, useFallback = false) }
+        // A fallback to every output would make the speaker jump on unplug.
+        settings.volumeMedia?.let { setMediaVolume(it, pendingWiredMediaVolume) }
     }
 
     // ---- Media volume override logic ----------------------------------------
@@ -171,7 +182,7 @@ class SettingsApplier(
         }
     }
 
-    private fun setMediaVolume(volume: Int, useFallback: Boolean = true) {
+    private fun setMediaVolume(volume: Int, fallback: Channel<Int> = pendingMediaVolume) {
         val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         if (am.getStreamVolume(AudioManager.STREAM_MUSIC) == volume) return
         // Set through AudioService so its Java state and the native layer stay in sync.
@@ -180,11 +191,8 @@ class SettingsApplier(
         // Safe-media-volume may cap this on headphone outputs; if the target wasn't reached,
         // the Shizuku fallback sets the native level directly.
         am.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0)
-        if (useFallback &&
-            am.getStreamVolume(AudioManager.STREAM_MUSIC) != volume &&
-            ShizukuGranter.hasPermission()
-        ) {
-            pendingMediaVolume.trySend(volume)
+        if (am.getStreamVolume(AudioManager.STREAM_MUSIC) != volume && ShizukuGranter.hasPermission()) {
+            fallback.trySend(volume)
         }
     }
 

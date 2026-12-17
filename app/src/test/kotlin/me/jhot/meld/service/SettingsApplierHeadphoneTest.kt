@@ -56,16 +56,18 @@ class SettingsApplierHeadphoneTest {
     }
 
     @Test
-    fun cappedVolume_doesNotUseTheAllOutputsFallback() = runTest {
+    fun cappedVolume_fallsBackToWiredOutputsOnly() = runTest {
         mockkObject(ShizukuGranter)
         try {
             every { am.getStreamVolume(AudioManager.STREAM_MUSIC) } returns 5
             every { ShizukuGranter.hasPermission() } returns true
             coEvery { ShizukuGranter.setMediaVolumeDirect(any()) } returns true
+            coEvery { ShizukuGranter.setWiredMediaVolumeDirect(any()) } returns true
 
             applier().reapplyHeadphoneVolume(on)
             runCurrent()
 
+            coVerify { ShizukuGranter.setWiredMediaVolumeDirect(25) }
             coVerify(exactly = 0) { ShizukuGranter.setMediaVolumeDirect(any()) }
         } finally {
             unmockkObject(ShizukuGranter)
