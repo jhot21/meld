@@ -44,6 +44,8 @@ class HeadphoneVolumeWatcherTest {
             AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
             AudioDeviceInfo.TYPE_USB_HEADSET,
             AudioDeviceInfo.TYPE_USB_DEVICE,
+            AudioDeviceInfo.TYPE_LINE_ANALOG,
+            AudioDeviceInfo.TYPE_LINE_DIGITAL,
         )
         val watcher = watcher()
         types.forEachIndexed { i, type ->

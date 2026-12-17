@@ -4,8 +4,11 @@ import android.annotation.SuppressLint
 import android.os.IBinder
 import me.jhot.meld.IShizukuService
 
-/** AudioSystem.DEVICE_OUT_* values for wired headset, wired headphone, USB device and USB headset. */
-internal val WIRED_OUTPUT_DEVICES = intArrayOf(0x4, 0x8, 0x4000, 0x4000000)
+/**
+ * AudioSystem.DEVICE_OUT_* values for wired headset, wired headphone, USB device, line, SPDIF
+ * (line digital) and USB headset.
+ */
+internal val WIRED_OUTPUT_DEVICES = intArrayOf(0x4, 0x8, 0x4000, 0x20000, 0x80000, 0x4000000)
 
 /**
  * Runs inside Shizuku's process with ADB-level permissions.

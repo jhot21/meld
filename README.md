@@ -126,7 +126,7 @@ protection, including for real headphones. If Meld cannot reset it, you get a no
 
 **Re-apply media volume when wired headphones connect** is for modes that are already active when
 you plug in. Android keeps a separate volume for each kind of output, so connecting wired or USB
-audio (including a USB-C adapter) switches to the level last used there. With this on, Meld sets
+audio (including a USB-C adapter) or a line-out switches to the level last used there. With this on, Meld sets
 the mode's media volume again, even if Media Volume Override is on. Headphones get that volume,
 so take care with a loud mode: Android also keeps that level for the next wired headphones you
 plug in, even with the mode off. Unplugging and Bluetooth change nothing.
