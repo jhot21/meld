@@ -10,6 +10,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioManager
 import android.os.UserManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -46,6 +47,8 @@ import me.jhot.meld.service.SoundDoseKeeper
 import me.jhot.meld.service.driveAlert
 import me.jhot.meld.service.SuspendedPackagesStore
 import me.jhot.meld.service.SuspensionReconciler
+import me.jhot.meld.service.toOutputDevice
+import me.jhot.meld.service.HeadphoneVolumeWatcher
 import me.jhot.meld.shortcut.AndroidShortcutGateway
 import me.jhot.meld.shortcut.ShortcutPublisher
 import me.jhot.meld.tasker.TaskerBridge
@@ -213,10 +216,27 @@ class MeldApplication : Application() {
         TaskerBridge(this, applicationScope).start()
         startShortcutPublisherWhenUnlocked()
         reconcileTriggers.start(this)
+        startHeadphoneVolumeWatcher()
         startSoundDoseAlert()
         // Apply active modes even if the foreground service was blocked and Shizuku is down;
         // otherwise nothing would ask for protection, or report that it is missing.
         reconcileTriggers.onTrigger()
+    }
+
+    private fun startHeadphoneVolumeWatcher() {
+        val am = getSystemService(AudioManager::class.java)!! // Non-null: minSdk 31.
+        HeadphoneVolumeWatcher(
+            scope = applicationScope,
+            reapply = { stillConnected ->
+                // meld.db is unreadable until the user unlocks.
+                if (getSystemService(UserManager::class.java)!!.isUserUnlocked) {
+                    modeRepository.reapplyHeadphoneVolume(stillConnected)
+                }
+            },
+            currentOutputs = {
+                am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.toOutputDevice() }
+            },
+        ).start(this)
     }
 
     /**

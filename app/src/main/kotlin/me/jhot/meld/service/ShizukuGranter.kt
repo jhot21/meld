@@ -29,7 +29,7 @@ object ShizukuGranter {
 
     private val serviceArgs = Shizuku.UserServiceArgs(
         ComponentName("me.jhot.meld", ShizukuService::class.java.name)
-    ).daemon(false).processNameSuffix("shizuku_service").version(4)
+    ).daemon(false).processNameSuffix("shizuku_service").version(5)
 
     fun isAvailable(): Boolean = try {
         Shizuku.pingBinder()
@@ -56,6 +56,10 @@ object ShizukuGranter {
      */
     suspend fun setMediaVolumeDirect(volume: Int): Boolean =
         withShizukuService { it.setMediaVolumeDirect(volume) }
+
+    /** [setMediaVolumeDirect] for wired and USB outputs only, leaving the speaker alone. */
+    suspend fun setWiredMediaVolumeDirect(volume: Int): Boolean =
+        withShizukuService { it.setWiredMediaVolumeDirect(volume) }
 
     /**
      * Binds the Shizuku UserService, calls putSettings for all entries in [changes],

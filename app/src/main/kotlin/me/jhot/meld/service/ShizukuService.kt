@@ -5,6 +5,12 @@ import android.os.IBinder
 import me.jhot.meld.IShizukuService
 
 /**
+ * AudioSystem.DEVICE_OUT_* values for wired headset, wired headphone, USB device, line, SPDIF
+ * (line digital) and USB headset.
+ */
+internal val WIRED_OUTPUT_DEVICES = intArrayOf(0x4, 0x8, 0x4000, 0x20000, 0x80000, 0x4000000)
+
+/**
  * Runs inside Shizuku's process with ADB-level permissions.
  * Launched via Shizuku.bindUserService — not started directly by the app.
  */
@@ -25,8 +31,12 @@ class ShizukuService : IShizukuService.Stub() {
 
     // Reflection targets a hidden API (setStreamVolumeIndexAS). This runs inside the Shizuku
     // service process as ADB UID (2000), which is exempt from hidden-API restrictions at runtime.
+    override fun setMediaVolumeDirect(volume: Int) = setMediaIndex(volume, OUTPUT_DEVICES)
+
+    override fun setWiredMediaVolumeDirect(volume: Int) = setMediaIndex(volume, WIRED_OUTPUT_DEVICES)
+
     @SuppressLint("BlockedPrivateApi")
-    override fun setMediaVolumeDirect(volume: Int) {
+    private fun setMediaIndex(volume: Int, devices: IntArray) {
         // Only reaches here when AudioManager.setStreamVolume did not reach the target (e.g. with
         // headphones plugged in), so set the native index directly.
         //
@@ -54,7 +64,7 @@ class ShizukuService : IShizukuService.Stub() {
                 val fn: (Int) -> Unit = { device -> m.invoke(null, streamMusic, volume, device) }
                 fn
             }
-            for (device in OUTPUT_DEVICES) {
+            for (device in devices) {
                 try { invoker(device) } catch (_: Exception) {}
             }
         } catch (e: Exception) {

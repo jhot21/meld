@@ -232,6 +232,25 @@ fun ModeEditorScreen(modeId: Long?, navController: NavController) {
                 )
                 Spacer(Modifier.height(8.dp))
 
+                Text(
+                    "Re-apply media volume when wired headphones connect",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    "Includes USB-C audio and line-out. Needs a media volume on an active mode. " +
+                        "Headphones get that volume, and Android keeps it for the next ones.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(4.dp))
+                NullableSegmentedButtonRow(
+                    options = listOf(true, false),
+                    selected = settings.reapplyVolumeOnHeadphones,
+                    onSelect = { updateSettings { copy(reapplyVolumeOnHeadphones = it) } },
+                    labelFor = { if (it) "ON" else "OFF" },
+                )
+                Spacer(Modifier.height(8.dp))
+
                 Text("Prevent hearing-limit volume drops", style = MaterialTheme.typography.bodyMedium)
                 Text(
                     "Resets Android's sound dose while this mode is active. This disables weekly " +

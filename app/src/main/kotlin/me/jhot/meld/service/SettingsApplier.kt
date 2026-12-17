@@ -39,6 +39,7 @@ class SettingsApplier(
 ) {
     private val pendingSecureSettings = Channel<List<SettingChange>>(Channel.CONFLATED)
     private val pendingMediaVolume = Channel<Int>(Channel.CONFLATED)
+    private val pendingWiredMediaVolume = Channel<Int>(Channel.CONFLATED)
     private val pendingSuspendedPackages = Channel<Set<String>>(Channel.CONFLATED)
 
     private var retryCount = 0
@@ -68,6 +69,16 @@ class SettingsApplier(
                     if (!ok) Log.w(TAG, "Shizuku setMediaVolumeDirect($volume) failed")
                 } catch (e: Exception) {
                     Log.e(TAG, "Unexpected error in setMediaVolumeDirect consumer", e)
+                }
+            }
+        }
+        applicationScope.launch {
+            for (volume in pendingWiredMediaVolume) {
+                try {
+                    val ok = ShizukuGranter.setWiredMediaVolumeDirect(volume)
+                    if (!ok) Log.w(TAG, "Shizuku setWiredMediaVolumeDirect($volume) failed")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Unexpected error in setWiredMediaVolumeDirect consumer", e)
                 }
             }
         }
@@ -136,6 +147,17 @@ class SettingsApplier(
         }
     }
 
+    /**
+     * A new headphone connection makes Android switch to that output's saved level. Deliberately
+     * ignores the override session: the connection is a new event, and the override holds again after.
+     */
+    fun reapplyHeadphoneVolume(settings: ModeSettings) {
+        if (settings.reapplyVolumeOnHeadphones != true) return
+        if (!permissionChecker.canWriteSettings()) return
+        // A fallback to every output would make the speaker jump on unplug.
+        settings.volumeMedia?.let { setMediaVolume(it, pendingWiredMediaVolume) }
+    }
+
     // ---- Media volume override logic ----------------------------------------
 
     private fun applyMediaVolumeWithOverride(settings: ModeSettings) {
@@ -160,7 +182,7 @@ class SettingsApplier(
         }
     }
 
-    private fun setMediaVolume(volume: Int) {
+    private fun setMediaVolume(volume: Int, fallback: Channel<Int> = pendingMediaVolume) {
         val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         if (am.getStreamVolume(AudioManager.STREAM_MUSIC) == volume) return
         // Set through AudioService so its Java state and the native layer stay in sync.
@@ -170,7 +192,7 @@ class SettingsApplier(
         // the Shizuku fallback sets the native level directly.
         am.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0)
         if (am.getStreamVolume(AudioManager.STREAM_MUSIC) != volume && ShizukuGranter.hasPermission()) {
-            pendingMediaVolume.trySend(volume)
+            fallback.trySend(volume)
         }
     }
 
