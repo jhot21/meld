@@ -16,6 +16,8 @@ data class ModeSettings(
     val volumeMediaOverride: Boolean? = null,
     /** Keep resetting Android's sound dose so it never lowers media volume. */
     val preventVolumeDrop: Boolean? = null,
+    /** Set [volumeMedia] again when wired headphones connect. */
+    val reapplyVolumeOnHeadphones: Boolean? = null,
     val ringerMode: RingerMode? = null,
     val dnd: DndMode? = null,
     val brightness: Int? = null,
@@ -49,6 +51,7 @@ fun ModeSettings.mergeWith(other: ModeSettings) = ModeSettings(
     volumeMedia = other.volumeMedia ?: volumeMedia,
     volumeMediaOverride = other.volumeMediaOverride ?: volumeMediaOverride,
     preventVolumeDrop = other.preventVolumeDrop ?: preventVolumeDrop,
+    reapplyVolumeOnHeadphones = other.reapplyVolumeOnHeadphones ?: reapplyVolumeOnHeadphones,
     ringerMode = other.ringerMode ?: ringerMode,
     dnd = other.dnd ?: dnd,
     brightness = other.brightness ?: brightness,

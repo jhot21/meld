@@ -136,6 +136,16 @@ class SettingsApplier(
         }
     }
 
+    /**
+     * A new headphone connection makes Android switch to that output's saved level. Deliberately
+     * ignores the override session: the connection is a new event, and the override holds again after.
+     */
+    fun reapplyHeadphoneVolume(settings: ModeSettings) {
+        if (settings.reapplyVolumeOnHeadphones != true) return
+        if (!permissionChecker.canWriteSettings()) return
+        settings.volumeMedia?.let { setMediaVolume(it) }
+    }
+
     // ---- Media volume override logic ----------------------------------------
 
     private fun applyMediaVolumeWithOverride(settings: ModeSettings) {
