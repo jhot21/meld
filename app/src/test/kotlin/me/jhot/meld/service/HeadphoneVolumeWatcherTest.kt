@@ -17,8 +17,9 @@ class HeadphoneVolumeWatcherTest {
 
     private val headphones = OutputDevice(7, AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
 
-    private fun TestScope.watcher(reapply: suspend () -> Unit = { calls += testScheduler.currentTime }) =
-        HeadphoneVolumeWatcher(backgroundScope, reapply, { present.toList() })
+    private fun TestScope.watcher(
+        reapply: suspend (() -> Boolean) -> Unit = { calls += testScheduler.currentTime },
+    ) = HeadphoneVolumeWatcher(backgroundScope, reapply, { present.toList() })
 
     private fun HeadphoneVolumeWatcher.plug(device: OutputDevice) {
         present += device
@@ -130,7 +131,7 @@ class HeadphoneVolumeWatcherTest {
     @Test
     fun failingReapply_doesNotStopLaterConnects() = runTest {
         var attempts = 0
-        val watcher = watcher { attempts++; error("boom") }
+        val watcher = watcher { _ -> attempts++; error("boom") }
 
         watcher.plug(headphones)
         settle()
@@ -138,5 +139,45 @@ class HeadphoneVolumeWatcherTest {
         settle()
 
         assertEquals(4, attempts)
+    }
+
+    private val older = OutputDevice(3, AudioDeviceInfo.TYPE_USB_DEVICE)
+
+    @Test
+    fun newDeviceGoneWhileAnotherRemains_doesNothing() = runTest {
+        present += older
+        val watcher = watcher()
+
+        watcher.plug(headphones)
+        present -= headphones
+        settle()
+
+        assertEquals(emptyList<Long>(), calls)
+    }
+
+    @Test
+    fun unrelatedDeviceRemoved_stillReapplies() = runTest {
+        present += older
+        val watcher = watcher()
+
+        watcher.plug(headphones)
+        watcher.unplug(older)
+        settle()
+
+        assertEquals(listOf(500L, 1500L), calls)
+    }
+
+    @Test
+    fun connectionCheck_turnsFalseOnceTheDeviceIsGone() = runTest {
+        var connected: () -> Boolean = { false }
+        val watcher = watcher { connected = it }
+
+        watcher.plug(headphones)
+        advanceTimeBy(600)
+        val before = connected()
+        present.clear()
+
+        assertEquals(true, before)
+        assertEquals(false, connected())
     }
 }

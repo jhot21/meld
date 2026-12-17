@@ -99,8 +99,10 @@ class ModeRepository(
     }
 
     /** Sets the effective media volume again if the effective modes ask for it on headphone connect. */
-    suspend fun reapplyHeadphoneVolume() = lock.withLock {
+    suspend fun reapplyHeadphoneVolume(stillConnected: () -> Boolean) = lock.withLock {
         val snapshot = loadSnapshot()
+        // Loading suspends, so the headphones may have gone since the caller last looked.
+        if (!stillConnected()) return@withLock
         settingsApplier.reapplyHeadphoneVolume(
             ModeResolver.settingsFor(snapshot.allModes, snapshot.effective),
         )

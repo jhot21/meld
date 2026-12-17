@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 private const val TAG = "HeadphoneVolumeWatcher"
 
@@ -30,7 +31,7 @@ fun AudioDeviceInfo.toOutputDevice() = OutputDevice(id, type)
  */
 class HeadphoneVolumeWatcher(
     private val scope: CoroutineScope,
-    private val reapply: suspend () -> Unit,
+    private val reapply: suspend (stillConnected: () -> Boolean) -> Unit,
     private val currentOutputs: () -> List<OutputDevice>,
     private val delayMs: Long = 500,
     private val recheckMs: Long = 1000,
@@ -38,11 +39,16 @@ class HeadphoneVolumeWatcher(
     // Registering a device callback replays what is already connected; those are not new.
     private val known = currentOutputs().mapTo(mutableSetOf()) { it.id }
     private var job: Job? = null
+    // The connections behind the pending job; read off the callback thread.
+    private val triggers: MutableSet<Int> = ConcurrentHashMap.newKeySet()
 
     fun onAdded(devices: List<OutputDevice>) {
         val new = devices.filter { known.add(it.id) }
-        if (new.none { it.type in WIRED_TYPES }) return
+        val wired = new.filter { it.type in WIRED_TYPES }
+        if (wired.isEmpty()) return
         job?.cancel()
+        triggers.clear()
+        triggers.addAll(wired.map { it.id })
         job = scope.launch {
             delay(delayMs)
             reapplyIfStillConnected()
@@ -52,8 +58,10 @@ class HeadphoneVolumeWatcher(
     }
 
     fun onRemoved(devices: List<OutputDevice>) {
-        devices.forEach { known.remove(it.id) }
-        if (devices.any { it.type in WIRED_TYPES }) job?.cancel()
+        devices.forEach {
+            known.remove(it.id)
+            if (triggers.remove(it.id) && triggers.isEmpty()) job?.cancel()
+        }
     }
 
     /** Registers the device callback on the main thread. Untested Android glue. */
@@ -71,11 +79,13 @@ class HeadphoneVolumeWatcher(
         )
     }
 
+    private fun triggerStillConnected(): Boolean = currentOutputs().any { it.id in triggers }
+
     /** The removal callback may not have arrived yet, and the speaker must not get this volume. */
     private suspend fun reapplyIfStillConnected() {
-        if (currentOutputs().none { it.type in WIRED_TYPES }) return
+        if (!triggerStillConnected()) return
         try {
-            reapply()
+            reapply(::triggerStillConnected)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

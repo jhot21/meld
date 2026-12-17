@@ -227,10 +227,10 @@ class MeldApplication : Application() {
         val am = getSystemService(AudioManager::class.java)!! // Non-null: minSdk 31.
         HeadphoneVolumeWatcher(
             scope = applicationScope,
-            reapply = {
+            reapply = { stillConnected ->
                 // meld.db is unreadable until the user unlocks.
                 if (getSystemService(UserManager::class.java)!!.isUserUnlocked) {
-                    modeRepository.reapplyHeadphoneVolume()
+                    modeRepository.reapplyHeadphoneVolume(stillConnected)
                 }
             },
             currentOutputs = {

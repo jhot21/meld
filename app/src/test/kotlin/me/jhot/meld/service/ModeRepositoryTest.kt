@@ -69,10 +69,22 @@ class ModeRepositoryTest {
         val groupDao = mockk<ExclusivityGroupDao> { every { getAllCrossRefs() } returns flowOf(emptyList()) }
         val repo = ModeRepository(modeDao, activeModeDao, groupDao, applier, backgroundScope)
 
-        repo.reapplyHeadphoneVolume()
+        repo.reapplyHeadphoneVolume { true }
 
         verify { applier.reapplyHeadphoneVolume(ModeResolver.settingsFor(listOf(focus), listOf(focus))) }
         verify(exactly = 0) { applier.apply(any()) }
     }
-}
 
+    @Test
+    fun reapplyHeadphoneVolume_disconnectedWhileLoading_appliesNothing() = runTest(UnconfinedTestDispatcher()) {
+        val applier = mockk<SettingsApplier>(relaxed = true)
+        val modeDao = mockk<ModeDao> { every { getAll() } returns flowOf(emptyList()) }
+        val activeModeDao = mockk<ActiveModeDao> { every { getActiveModeIds() } returns flowOf(emptySet()) }
+        val groupDao = mockk<ExclusivityGroupDao> { every { getAllCrossRefs() } returns flowOf(emptyList()) }
+        val repo = ModeRepository(modeDao, activeModeDao, groupDao, applier, backgroundScope)
+
+        repo.reapplyHeadphoneVolume { false }
+
+        verify(exactly = 0) { applier.reapplyHeadphoneVolume(any()) }
+    }
+}

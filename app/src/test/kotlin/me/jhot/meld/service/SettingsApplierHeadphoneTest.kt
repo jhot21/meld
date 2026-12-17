@@ -2,11 +2,16 @@ package me.jhot.meld.service
 
 import android.content.Context
 import android.media.AudioManager
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.jhot.meld.data.model.ModeSettings
 import org.junit.Test
@@ -48,6 +53,23 @@ class SettingsApplierHeadphoneTest {
         applier().reapplyHeadphoneVolume(on)
 
         verify { am.setStreamVolume(AudioManager.STREAM_MUSIC, 25, 0) }
+    }
+
+    @Test
+    fun cappedVolume_doesNotUseTheAllOutputsFallback() = runTest {
+        mockkObject(ShizukuGranter)
+        try {
+            every { am.getStreamVolume(AudioManager.STREAM_MUSIC) } returns 5
+            every { ShizukuGranter.hasPermission() } returns true
+            coEvery { ShizukuGranter.setMediaVolumeDirect(any()) } returns true
+
+            applier().reapplyHeadphoneVolume(on)
+            runCurrent()
+
+            coVerify(exactly = 0) { ShizukuGranter.setMediaVolumeDirect(any()) }
+        } finally {
+            unmockkObject(ShizukuGranter)
+        }
     }
 
     @Test
