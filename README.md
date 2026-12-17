@@ -124,6 +124,12 @@ limit, including through a USB-C adapter feeding a mixer or monitor board. With 
 resets that estimate every 30 minutes while the mode is active. This turns off weekly hearing
 protection, including for real headphones. If Meld cannot reset it, you get a notification.
 
+**Re-apply media volume when wired headphones connect** is for modes that are already active when
+you plug in. Android keeps a separate volume for each kind of output, so connecting wired or USB
+audio (including a USB-C adapter) switches to the level last used there. With this on, Meld sets
+the mode's media volume again, even if Media Volume Override is on. Headphones get that volume,
+so take care with a loud mode. Unplugging and Bluetooth change nothing.
+
 ## Blocking apps
 
 A mode can list apps to block. While the mode is active, Meld suspends those apps through
