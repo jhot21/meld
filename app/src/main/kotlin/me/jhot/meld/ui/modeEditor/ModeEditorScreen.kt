@@ -238,7 +238,7 @@ fun ModeEditorScreen(modeId: Long?, navController: NavController) {
                 )
                 Text(
                     "Includes USB-C audio. Needs a media volume on an active mode. " +
-                        "Headphones will get that volume.",
+                        "Headphones get that volume, and Android keeps it for the next ones.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
